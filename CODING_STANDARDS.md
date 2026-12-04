@@ -1,16 +1,16 @@
 # Coding Standards
 
-Rules the reviewer applies to Rust diffs. Each is a judgement call: flag it with the rule name, quote the hunk, and name the fix. Rules marked _hard violation_ block the change. Anything Clippy or `rustfmt` enforces belongs to them, not here: the lint set is in `docs/adr/0004-lint-baseline.md`.
+Rules the reviewer applies to Rust and TypeScript diffs. Each is a judgement call: flag it with the rule name, quote the hunk, and name the fix. Rules marked _hard violation_ block the change. Anything Clippy, `rustfmt`, `tsc` or Biome enforces belongs to them, not here: the lint set is in `docs/adr/0004-lint-baseline.md`.
 
 Sources: [Rust Design Patterns](https://rust-unofficial.github.io/patterns/) and the principles in `docs/research/coding-principles.md` (SOLID, YAGNI, DRY, Demeter, Ousterhout, Rust API Guidelines, real-time audio), filtered to what a privacy-first desktop app that calls into C needs. Use domain names from `GLOSSARY.md` for types and modules (`Recording`, `Channel`, `Transcript`, `Hotkey`), never their _Avoid_ synonyms.
 
 ## Architecture
 
-Seams are planned strategically; the code behind each one stays simple. The seams and their patterns are listed in `docs/adr/0002-seams.md`, the crate layout in `docs/adr/0003-workspace-crate-per-seam.md`. Read both before reviewing a diff that touches more than one crate.
+Seams are planned strategically; the code behind each one stays simple. The seams and their patterns are listed in `docs/adr/0002-seams.md`, the crate layout in `docs/adr/0003-workspace-crates.md`. Read both before reviewing a diff that touches more than one crate.
 
-**Stay behind the seam.** OS-specific or Runtime-specific code lives behind its seam's trait, inside that crate's `#[cfg(target_os)]` or per-Runtime module. A `cfg(target_os)`, macOS API, or Runtime type appearing in `talkr-dictation`, or in any crate other than the one that owns it, is a _hard violation_.
+**Stay behind the seam.** OS-specific or Runtime-specific code lives behind its seam's trait, inside that crate's `#[cfg(target_os)]` or per-Runtime module. A `cfg(target_os)`, macOS API, or Runtime type appearing in `talkr-core`, or in any crate other than the one that owns it, is a _hard violation_.
 
-**Point inward.** `talkr-dictation` depends on nothing OS-specific, Runtime-specific, Tokio or Tauri; implementing crates never depend on each other; only `talkr-app` wires concrete types into the core. A new dependency edge that breaks this is a _hard violation_.
+**Point inward.** `talkr-core` depends on nothing OS-specific, Runtime-specific, Tokio or Tauri; implementing crates never depend on each other; only `talkr-app` wires concrete types into the core. A new dependency edge that breaks this is a _hard violation_.
 
 **Use the assigned pattern.** At a seam, use the pattern ADR 0002 assigns: Strategy traits for platforms and Runtimes, typestate plus Commands for the Dictation lifecycle, a Fold of steps for Transcript post-processing. Branching on `Runtime` or on Dictation state with `if`/`match` outside the seam is the defect the pattern exists to prevent.
 
@@ -18,7 +18,7 @@ Seams are planned strategically; the code behind each one stays simple. The seam
 
 **Honour the contract.** Every implementation of a seam's trait, fakes included, meets the trait's documented errors, panics and timing: no stronger preconditions, no weaker results (Liskov). A fake that never fails where the real one can hides bugs.
 
-**A fake for every seam.** Each seam's trait has a fake used by `talkr-dictation`'s tests, so Dictation behaviour is tested with no OS, no audio device and no Model.
+**A fake for every seam.** Each seam's trait has a fake used by `talkr-core`'s tests, so Dictation behaviour is tested with no OS, no audio device and no Model.
 
 ### When to abstract
 
@@ -37,6 +37,10 @@ Three different counts, for three different things:
 **Inline the wrong abstraction.** A shared function or generic that grows `bool` or `Option` parameters, or branches on which caller it serves, is inlined back into its callers and re-extracted only if a true common shape appears (Metz).
 
 **Hide the structure.** Fields are private and items `pub(crate)` unless another crate needs them. Callers ask an object for what they need rather than walking its internals (`app.audio.stream.device.name()`); builder and iterator chains are fine.
+
+## Comments
+
+**Comments explain why, not what.** Code reads on its own through names and small functions. A comment that restates what the code does is a finding; the fix is a better name or a smaller function, not a better comment. Comments are for what code can't say: why it's done this way, a workaround and its link, a non-obvious constraint. Doc comments on public items state a contract (errors, panics, timing), never repeat the name. Required by lint and exempt: `// SAFETY:` on `unsafe` blocks and the `reason` on every suppression. Applies to Rust and TypeScript alike.
 
 ## Ownership
 
@@ -68,7 +72,7 @@ Three different counts, for three different things:
 
 ## Errors and panics
 
-**Typed errors at crate boundaries.** `talkr-dictation` and the seam crates return `thiserror` enums that are `Send + Sync`, with lowercase messages and variants the caller can match on (e.g. "permission denied" vs "device disconnected", because onboarding must react differently). `anyhow` with `.context()` is used only inside `talkr-app`. Tauri commands return a small `Serialize` error enum.
+**Typed errors at crate boundaries.** `talkr-core` and the seam crates return `thiserror` enums that are `Send + Sync`, with lowercase messages and variants the caller can match on (e.g. "permission denied" vs "device disconnected", because onboarding must react differently). `anyhow` with `.context()` is used only inside `talkr-app`. Tauri commands return a small `Serialize` error enum.
 
 **Panics are for bugs.** `panic!` and `assert!` signal a violated, documented contract. Device, permission, file and Model failures are expected at runtime and return `Result`. A panic loses the user's Dictation mid-sentence.
 
@@ -96,7 +100,11 @@ talkr runs an OS-owned real-time audio thread, a long-lived Hotkey event tap, CP
 
 ## Unsafe and FFI
 
-talkr calls macOS C APIs (`CGEventTap`, CoreAudio, Accessibility). Lints already require a `// SAFETY:` comment per block, one unsafe operation per block, and `# Safety` docs on `unsafe fn`; these rules cover the rest.
+talkr calls macOS C APIs (`CGEventTap`, CoreAudio, Accessibility). `unsafe` is denied workspace-wide, and a crate opts in only by ADR (ADR 0004, "Unsafe"). Lints already require a `// SAFETY:` comment per block, one unsafe operation per block, and `# Safety` docs on `unsafe fn`; these rules cover the rest.
+
+**Safe wrapper first.** Before writing `unsafe`, look for a maintained crate that wraps the call safely (`objc2-*`, `security-framework`, `tauri-nspanel`), within **Justify every crate**. Our own `unsafe` is the last resort.
+
+**`unsafe` is a human decision.** A diff adding an `unsafe` block is a _hard violation_ unless its PR has a "Why unsafe" note: what it does, the safe alternative and why it wasn't used, the advantage, and the risk if the `// SAFETY:` promise is wrong. The owner approves it; an agent never merges it alone.
 
 **Unsafe in small modules.** Put every `unsafe` block in the smallest module that can uphold its invariants, and give that module a safe public interface. Conversion and logic stay outside the `unsafe` block. A diff that spreads `unsafe` into feature code is a finding even when each block is correct.
 
@@ -109,6 +117,34 @@ talkr calls macOS C APIs (`CGEventTap`, CoreAudio, Accessibility). Lints already
 **No speech in logs.** Transcript text, audio and Dictionary entries never reach logs, `Debug` output, panic messages or error messages. Types that hold speech implement `Debug` by hand and redact the content (e.g. `Transcript { len: 42 }`).
 
 **Justify every crate.** Speech never leaves the machine, so each new dependency is part of the privacy boundary. A new crate is small, single-purpose, maintained, and does no networking. Downloading a `Model` is the only network path. Prefer `std` or an existing dependency when the gain is a few lines.
+
+## TypeScript
+
+Rules for all TypeScript in the repo (the UI, the Overlay, scripts). Sources: `docs/research/typescript-principles.md`.
+
+**Rust owns the state.** Business logic and state that matters beyond the screen (Dictation state, settings, History, the Active Model) live in Rust. The UI displays them and sends Commands; it never keeps its own copy that can drift.
+
+**No network from TypeScript.** The UI makes no network calls, not even to start a Model download; Rust does that. The CSP blocks it anyway; a `fetch` or remote URL in a diff is a finding before it ever reaches the CSP.
+
+**Generated types are the contract.** Command, event and error types come only from the Bindings file `tauri-specta` generates. Never hand-write, widen or cast them, and never edit the generated file.
+
+**Validate where data enters.** Data from outside the program (clipboard, browser storage, `JSON.parse`, a caught error) arrives typed `unknown` and is parsed and validated once, where it enters; from then on it has a real type. Labelling it with the type you hope it has (`JSON.parse(x) as Settings`) is the defect. Add a validation library only when a real case needs one.
+
+**Avoid `as`.** Use an annotation, `satisfies` or a type guard instead. When `as` or `!` is truly unavoidable, it carries a comment saying why, and lives inside one small, well-typed function, never at call sites. Biome can't ban `as`, so this is the reviewer's.
+
+**Unions model state.** State with several phases (the Overlay's Listening → Transcribing → done/message) is a discriminated union on `kind`, matched exhaustively with an `assertNever` default. No boolean flags whose valid combinations live in someone's head.
+
+**Expected failures are data.** The UI branches on the generated error type. `throw` is for bugs, always an `Error` (with `cause` when wrapping). Prefer `try`/`await` over `.catch(cb)`, because only `catch` gives `unknown`.
+
+**No fire-and-forget async.** Async work started from an event handler goes through a named function that handles its own failure, called as `void start()`. No inline `async` arrows in JSX props: Biome misses them.
+
+**Derive, don't sync.** A value computable from props or state is computed during render, not copied into state by an Effect. Effects exist only to synchronise with something outside React (Tauri events, the Overlay window) and clean up after themselves.
+
+**Immutable by default.** Props, IPC types and shared state are `readonly`; updates copy (`{ ...s }`, `toSorted`). Mutation stays in locals that never escape.
+
+**Absence is `undefined`.** Use `undefined` for "not there" and `null` only where an API dictates it. Don't mix the two.
+
+**Domain names in TypeScript too.** Types, components and files use `GLOSSARY.md` terms, never their _Avoid_ synonyms.
 
 ## Anti-patterns
 

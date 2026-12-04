@@ -1,9 +1,14 @@
-# Enforce mechanical rules with Clippy and CI, not with review
+# Enforce mechanical rules with tools, fixed locally and checked in CI
 
-Any rule a tool can check is a lint, so `CODING_STANDARDS.md` keeps only judgement calls. When the Cargo workspace is created, the root `Cargo.toml` gets the block below and every member crate adds `[lints] workspace = true`. Lint names were checked against Clippy 1.99 (edition 2024); the reasoning for each is in `docs/research/coding-principles.md` §9.
+Any rule a tool can check is a lint, so `CODING_STANDARDS.md` keeps only judgement calls. Rust is checked by **Clippy**, `rustfmt` and **cargo-deny**; TypeScript by `tsc` and **Biome**; workflow files by **zizmor** and **actionlint**; commits by **betterleaks**. One script, `scripts/check.sh`, runs them all: locally from the **prek** pre-commit hook, where it first fixes what it can, and in CI, where it only checks. Supply-chain and CI-security rules are in ADR 0006.
+
+## Rust
+
+The root `Cargo.toml` gets the block below and every member crate adds `[lints] workspace = true`. Lint names were checked against Clippy 1.99 (edition 2024); the reasoning for each is in `docs/research/coding-principles.md` §9. The toolchain is pinned to an exact stable version in `rust-toolchain.toml`, so a Rust release never changes the lint set by itself; the bump is a deliberate commit, done with the monthly Catalog review.
 
 ```toml
 [workspace.lints.rust]
+unsafe_code = "deny"              # a crate that needs unsafe opts in, see "Unsafe" below
 unsafe_op_in_unsafe_fn = "deny"   # FFI crates must scope every unsafe op
 unreachable_pub = "warn"          # pub that no other crate can reach -> pub(crate)
 let_underscore_drop = "warn"      # `let _ = guard;` drops immediately
@@ -44,29 +49,86 @@ print_stderr = "warn"
 wildcard_dependencies = "deny"
 ```
 
-`clippy.toml` at the workspace root:
+`clippy.toml` at the workspace root. `disallowed-types` closes the gap `cargo-deny` leaves: a direct socket opened through `std`. The only suppression is in `talkr-download`, with its reason (see [How is the network guarantee enforced, and how do user-supplied Model URLs fit?](https://github.com/andresousadotpt/talkr/issues/10)).
 
 ```toml
 allow-unwrap-in-tests = true
 allow-print-in-tests = true
 allow-dbg-in-tests = true
+disallowed-types = [
+  { path = "std::net::TcpStream", reason = "only talkr-download touches the network" },
+  { path = "std::net::TcpListener", reason = "talkr never listens" },
+  { path = "std::net::UdpSocket", reason = "only talkr-download touches the network" },
+]
 ```
 
-CI runs on every push and pull request:
+### Unsafe
 
-- `cargo fmt --check`
-- `cargo clippy --workspace --all-targets -- -D warnings`
-- `cargo test --workspace`
-- `talkr-dictation` has no OS-specific, Runtime, Tokio or Tauri dependency (enforces **Point inward**).
-- `anyhow` appears only in `talkr-app`'s `Cargo.toml` (enforces **Typed errors at crate boundaries**).
+`unsafe_code` is denied everywhere. A crate that truly needs it (expected: only `talkr-platform`, for the event tap and the paste) opts in with one crate-level `#![expect(unsafe_code, reason = "...")]`, which warns once the crate no longer needs it. The first opt-in of each crate is an ADR. A maintained safe wrapper crate is preferred over our own `unsafe`. Every new `unsafe` block is a human decision, never an agent's: the PR carries a "Why unsafe" note (what it does, the safe alternative and why it wasn't used, the advantage, the risk if wrong), and an agent never merges it alone.
+
+## TypeScript
+
+`tsc --noEmit` with:
+
+```jsonc
+{
+  "compilerOptions": {
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "noPropertyAccessFromIndexSignature": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "allowUnreachableCode": false,
+    "allowUnusedLabels": false,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "erasableSyntaxOnly": true,
+    "noUncheckedSideEffectImports": true,
+    "forceConsistentCasingInFileNames": true,
+    "moduleDetection": "force",
+    "skipLibCheck": true
+  }
+}
+```
+
+**Biome**, pinned to an exact version (its nursery rules may change in any release), lints and formats. `biome.json` takes `recommended` plus the additions listed in `docs/research/typescript-principles.md` ("Recommended `biome.json` additions"): `any`, `!`, `console`, `enum`, `namespace`, default exports (except `*.config.ts`), barrel files and import cycles are errors; naming conventions are enforced; the nursery rules `noFloatingPromises`, `noMisusedPromises`, `useExhaustiveSwitchCases`, `useAwaitThenable` and `noUnsafeReturn` are errors. React's hooks rules come with `recommended`. CI runs `biome ci --error-on-warnings`.
+
+Rust ↔ TypeScript types (commands, events, errors) are generated by **tauri-specta**, pinned exactly (`=2.0.0-rc.29`; it is a long-lived release candidate whose maintainer advises exact pins), into a committed **Bindings** file. A Rust test regenerates it; the check fails if the committed file differs. Nobody writes those types by hand.
+
+UI logic is tested with **Vitest**. End-to-end tests driving the real app are not in v1.
+
+## Workflow files and secrets
+
+- **zizmor** (`cargo install --locked`) and **actionlint** (release binary, verified with `gh attestation verify`) check `.github/workflows/` for the rules in ADR 0006.
+- **betterleaks** (release binary, verified against its Sigstore-signed checksums) scans staged changes in the hook and the whole history in CI. `.gitignore` covers `.env*`, `*.p12`, `*.pem`, `*.key`, `*.keychain*` and `*.cer`.
+
+## `scripts/check.sh`, the hook and CI
+
+`scripts/check.sh` is the single list of checks. In order: `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, the two dependency-shape checks (`talkr-core` has no OS-specific, Runtime, Tokio or Tauri dependency, enforcing **Point inward**; `anyhow` appears only in `talkr-app`'s `Cargo.toml`, enforcing **Typed errors at crate boundaries**), `cargo deny check`, the Bindings check, `biome ci`, `tsc`, Vitest, `pnpm audit`, `zizmor`, `actionlint`, `betterleaks`.
+
+- **Locally** (`CI` unset) it first **fixes**: `cargo fmt`, `cargo clippy --fix` (machine-applicable fixes only), `biome check --write` (safe fixes only, never `--unsafe`), regenerating Bindings, and re-stages the fixed files. Then it checks; whatever still fails stops the commit.
+- **In CI** (`CI=true`, set by GitHub Actions) it never edits, only checks, and additionally runs the two slow steps: `scripts/privacy-check.sh` (with the kill-on-connect test, which needs a cached Model) and the signed `.app` build with a throwaway certificate.
+
+The hook is run by **prek** from a `.pre-commit-config.yaml` with only `repo: local` hooks, so no hook code is downloaded from other repositories; `prek` stashes unstaged changes first, so fixes touch only what is being committed. `scripts/setup.sh` checks every prerequisite listed in the README (exact versions) and runs `prek install`; it installs nothing else. `git commit --no-verify` skips the hook; CI is the real gate.
+
+CI is one GitHub Actions workflow on the free `macos-15` runner, on every push and pull request, with `OPENSSL_DIR` unset (otherwise SQLCipher links OpenSSL instead of CommonCrypto) and `cmake` installed (for `opus`).
 
 ## Considered Options
 
 - **`#![deny(warnings)]` in source:** rejected; a new compiler release would break the build. CI's `-D warnings` gives the same gate without that.
 - **Default Clippy only:** rejected; it leaves `unwrap`, undocumented `unsafe` and stray `println!` to the reviewer.
+- **ESLint + Prettier, or Biome + typescript-eslint:** typescript-eslint catches about a quarter more async and `any`-leak mistakes than Biome, but means a second linter, ~10 more npm packages and slower checks. The UI is small and its logic lives in Rust, so the gap is covered by review rules instead.
+- **Hand-written TypeScript types for IPC:** they drift from Rust silently. `ts-rs` (stable) generates only data types, not commands and events; `taurpc` is little used.
+- **The pre-commit framework or husky/lefthook:** they download hook code from other repositories or through npm. A plain hook was the alternative; `prek` with local-only hooks keeps the stash-unstaged safety without that.
+- **A hook that only fails:** rejected for one that fixes first, so a formatting or lint step is never skipped; CI never fixes, because nobody would commit a fix made there.
 
 ## Consequences
 
 - Warnings stay warnings locally and fail only in CI, except the lints denied by name above.
 - Suppressions are written `#[expect(lint, reason = "...")]`; a bare `#[allow]` warns. Every suppression carries its reason and warns once it's no longer needed.
 - A new mechanical rule found in review or by `/retro` is added here, not to `CODING_STANDARDS.md`.
+- Upgrading `tauri-specta` to 2.0 will be one deliberate chore.
