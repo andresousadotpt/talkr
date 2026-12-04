@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PROTOTYPE — talkr Overlay states</title>
+<style>
+  :root {
+    --accent: #0a84ff;
+    --ink: #1d1d1f;
+    --muted: #6e6e73;
+    --line: #e5e5ea;
+    --bg: #f5f5f7;
+    --card: #fff;
+    --red: #ff453a;
+    --green: #30d158;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+    color: var(--ink);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 28px 28px 80px; }
+  .banner { background: #fff3cd; border: 1px solid #f0d98a; color: #6b5200; border-radius: 8px; padding: 6px 12px; font-size: 12px; display: inline-block; margin-bottom: 12px; }
+  h1 { font-size: 26px; margin: 0 0 6px; letter-spacing: -0.02em; }
+  .lede { color: var(--muted); max-width: 860px; line-height: 1.5; margin: 0 0 22px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0 0 10px; font-weight: 600; }
+  .grid { display: grid; grid-template-columns: 1.35fr 1fr; gap: 20px; align-items: start; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; margin-bottom: 20px; }
+
+  /* ---------- fake screen ---------- */
+  .screen { position: relative; height: 380px; border-radius: 10px; overflow: hidden;
+    background: linear-gradient(160deg, #6a7fa8 0%, #9aa7c4 45%, #c9b8c9 100%); border: 1px solid #c7c7cc; }
+  .menubar { height: 22px; background: rgba(255,255,255,0.55); backdrop-filter: blur(10px); font-size: 12px; display: flex; align-items: center; padding: 0 10px; gap: 14px; }
+  .menubar .tray { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+  .tray-dot { width: 8px; height: 8px; border-radius: 50%; background: #8e8e93; }
+  .tray-dot.rec { background: var(--red); }
+  .appwin { position: absolute; left: 50%; top: 44px; transform: translateX(-50%); width: 72%; height: 215px; background: #fff; border-radius: 10px; box-shadow: 0 12px 40px rgba(0,0,0,0.25); overflow: hidden; }
+  .appwin .bar { height: 26px; background: #ececec; display: flex; align-items: center; gap: 6px; padding: 0 10px; font-size: 11px; color: var(--muted); }
+  .light { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+  .appwin .body { padding: 12px 14px; font-size: 13px; line-height: 1.5; }
+  .field { border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; min-height: 92px; white-space: pre-wrap; }
+  .field.secure { font-family: monospace; letter-spacing: 3px; }
+  .caret { display: inline-block; width: 1px; height: 15px; background: var(--ink); vertical-align: -2px; animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .dock { position: absolute; bottom: 6px; left: 50%; transform: translateX(-50%); height: 42px; width: 300px; border-radius: 14px; background: rgba(255,255,255,0.35); backdrop-filter: blur(8px); border: 1px solid rgba(255,255,255,0.5); }
+
+  /* ---------- the Overlay ---------- */
+  .overlay { position: absolute; left: 50%; bottom: 60px; transform: translate(-50%, 8px); opacity: 0; pointer-events: none;
+    transition: opacity 140ms ease, transform 140ms ease;
+    background: rgba(28,28,30,0.92); color: #fff; border-radius: 999px; height: 40px; padding: 0 6px;
+    display: flex; align-items: center; gap: 8px; box-shadow: 0 6px 24px rgba(0,0,0,0.35), inset 0 0 0 0.5px rgba(255,255,255,0.15);
+    font-size: 12.5px; white-space: nowrap; }
+  .overlay.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+  .ob { width: 28px; height: 28px; border-radius: 50%; border: 0; display: grid; place-items: center; cursor: pointer; flex: none; }
+  .ob.cancel { background: rgba(255,255,255,0.12); color: #fff; font-size: 15px; }
+  .ob.cancel:hover { background: rgba(255,255,255,0.22); }
+  .ob.finish { background: var(--red); }
+  .ob.finish::after { content: ""; width: 9px; height: 9px; border-radius: 2px; background: #fff; }
+  .ob.ghost { visibility: hidden; }
+  .wave { display: flex; align-items: center; gap: 2.5px; height: 26px; width: 96px; justify-content: center; }
+  .wave i { display: block; width: 3px; border-radius: 2px; background: #fff; height: 3px; transition: height 60ms linear; }
+  .olabel { padding: 0 6px; color: rgba(255,255,255,0.88); }
+  .olabel.shimmer { background: linear-gradient(90deg, rgba(255,255,255,0.45) 0%, #fff 50%, rgba(255,255,255,0.45) 100%); background-size: 200% 100%;
+    -webkit-background-clip: text; background-clip: text; color: transparent; animation: shimmer 1.2s linear infinite; }
+  @keyframes shimmer { from { background-position: 200% 0; } to { background-position: 0 0; } }
+  .timer { font-variant-numeric: tabular-nums; color: rgba(255,255,255,0.6); font-size: 11.5px; width: 32px; text-align: right; }
+  .icon { width: 28px; height: 28px; display: grid; place-items: center; font-size: 14px; flex: none; }
+  .hint { color: #ffd60a; font-size: 11.5px; }
+  .overlay.notice { padding: 0 14px 0 6px; cursor: pointer; }
+  .loc-note { position: absolute; right: 8px; bottom: 54px; font-size: 10.5px; color: rgba(255,255,255,0.9); text-align: right; }
+
+  /* ---------- controls ---------- */
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  button.b { font: inherit; font-size: 13px; padding: 7px 12px; border-radius: 8px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
+  button.b:hover { border-color: #c7c7cc; }
+  button.b.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.b:disabled { opacity: 0.4; cursor: default; }
+  .hotkey { user-select: none; font-weight: 600; }
+  .hotkey.down { background: var(--ink); color: #fff; border-color: var(--ink); }
+  label.t { display: flex; gap: 8px; align-items: center; font-size: 13px; padding: 4px 0; }
+  .muted { color: var(--muted); font-size: 12.5px; line-height: 1.45; }
+  select { font: inherit; font-size: 13px; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--line); background: #fff; }
+  .decision { border-top: 1px solid var(--line); padding: 10px 0; }
+  .decision:first-of-type { border-top: 0; }
+  .decision .q { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+
+  /* ---------- state panel ---------- */
+  dl.state { display: grid; grid-template-columns: 140px 1fr; gap: 6px 12px; margin: 0; font-size: 13px; }
+  dl.state dt { color: var(--muted); }
+  dl.state dd { margin: 0; font-weight: 500; }
+  dd.changed { color: var(--accent); }
+  .log { font-size: 12.5px; max-height: 260px; overflow: auto; margin: 0; padding: 0; list-style: none; }
+  .log li { padding: 5px 0; border-top: 1px solid var(--line); }
+  .log li:first-child { border-top: 0; }
+  .log .ev { font-weight: 600; }
+  .log .fx { color: var(--muted); }
+  .log .fx b { color: var(--ink); font-weight: 500; }
+
+  /* ---------- tabs ---------- */
+  .tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 12px; }
+  .tab { font: inherit; font-size: 12.5px; padding: 6px 10px; border-radius: 7px; border: 1px solid transparent; background: transparent; cursor: pointer; color: var(--muted); }
+  .tab.on { background: var(--bg); border-color: var(--line); color: var(--ink); font-weight: 600; }
+  .steps { list-style: none; padding: 0; margin: 10px 0 0; }
+  .steps li { display: flex; gap: 10px; align-items: center; padding: 5px 0; font-size: 13px; }
+  .steps .n { width: 20px; color: var(--muted); text-align: right; }
+  .steps li.done button { opacity: 0.45; }
+  .steps li.next button { border-color: var(--accent); }
+  .watch { background: var(--bg); border-radius: 8px; padding: 8px 12px; font-size: 12.5px; margin-top: 8px; line-height: 1.45; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="banner">PROTOTYPE — throwaway. Answers one question for the wayfinder ticket “What are the Overlay's states, controls and behaviour?”</div>
+  <h1>talkr Overlay: states, controls and behaviour</h1>
+  <p class="lede">
+    <b>The question:</b> what does the Overlay show from the moment the hotkey is pressed until the text lands (or doesn't),
+    what can the user do in each state (×, finish, Esc, the hotkey again), and does the same Overlay work for both <b>Hold mode</b> and <b>Toggle mode</b>?
+    The capsule below runs on a pure state model. The <b>Open decisions</b> panel switches between the candidate answers, so you can feel each one.
+    Hotkey: hold the <b>Hotkey</b> button, or the <b>right ⌥ Option</b> key. Esc works too.
+  </p>
+
+  <div class="grid">
+    <!-- LEFT -->
+    <div>
+      <div class="card">
+        <h2>The screen</h2>
+        <div class="screen" id="screen">
+          <div class="menubar"><b></b><span>Notes</span><span>File</span><span>Edit</span>
+            <span class="tray"><span class="tray-dot" id="trayDot"></span><span style="font-size:11px">talkr</span></span></div>
+          <div class="appwin">
+            <div class="bar"><span class="light" style="background:#ff5f57"></span><span class="light" style="background:#febc2e"></span><span class="light" style="background:#28c840"></span>
+              <span style="margin-left:8px" id="appTitle">Notes — focused app</span></div>
+            <div class="body"><div class="field" id="field"></div></div>
+          </div>
+          <div class="dock"></div>
+          <div class="overlay" id="overlay"></div>
+          <div class="loc-note">bottom-centre of the work area,<br>16 pt above the Dock</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Free play</h2>
+        <div class="row" style="margin-bottom:10px">
+          <button class="b hotkey" id="hotkeyBtn">Hotkey (hold me)</button>
+          <button class="b" data-act="esc">Press Esc</button>
+          <span class="muted">or click × / ■ on the Overlay itself</span>
+        </div>
+        <div class="row" style="margin-bottom:10px">
+          <span class="muted" style="width:100%">Engine results (free play does these on its own when “Simulate the engine” is on):</span>
+          <button class="b" data-act="modelReady">Model finished loading</button>
+          <button class="b" data-act="transcribed">Transcription returns text</button>
+          <button class="b" data-act="empty">Nothing left after silence trimming</button>
+          <button class="b" data-act="failed">Transcription fails</button>
+          <button class="b" data-act="noSignal">Mic gives no signal for 3 s</button>
+          <button class="b" data-act="timeout">Auto-hide timer fires</button>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:0 18px">
+          <label class="t"><input type="checkbox" id="w_sim" checked> Simulate the engine</label>
+          <label class="t"><input type="checkbox" id="w_speaking" checked> You are speaking (vs silent)</label>
+          <label class="t"><input type="checkbox" id="w_hasModel" checked> An Active Model is chosen</label>
+          <label class="t"><input type="checkbox" id="w_loaded"> Model already in memory</label>
+          <label class="t"><input type="checkbox" id="w_mic" checked> Microphone available</label>
+          <label class="t"><input type="checkbox" id="w_secure"> Focused field is a password field (Secure Input)</label>
+          <label class="t"><input type="checkbox" id="w_deadMic"> Mic is muted / wrong input (no signal)</label>
+          <label class="t"><button class="b" id="realMic" style="padding:3px 8px;font-size:12px">Use my real mic for the waveform</button></label>
+        </div>
+        <div class="row" style="margin-top:8px"><button class="b" id="resetBtn">Reset</button></div>
+      </div>
+
+      <div class="card">
+        <h2>Guided walkthroughs</h2>
+        <div class="tabs" id="tabs"></div>
+        <div id="scenario"></div>
+      </div>
+    </div>
+
+    <!-- RIGHT -->
+    <div>
+      <div class="card">
+        <h2>Current state</h2>
+        <dl class="state" id="state"></dl>
+      </div>
+      <div class="card">
+        <h2>What just happened</h2>
+        <ul class="log" id="log"></ul>
+      </div>
+      <div class="card" id="decisions">
+        <h2>Open decisions</h2>
+        <div class="decision">
+          <div class="q">Hotkey mode</div>
+          <select id="c_mode"><option value="hold">Hold mode</option><option value="toggle">Toggle mode</option></select>
+        </div>
+        <div class="decision">
+          <div class="q">Esc cancels the Dictation?</div>
+          <select id="c_esc">
+            <option value="listening+transcribing">Yes, while listening and transcribing (Esc is held by talkr only then)</option>
+            <option value="listening">Yes, only while listening</option>
+            <option value="never">No, only × cancels</option>
+          </select>
+          <div class="muted">The Overlay never takes keyboard focus, so Esc means a global shortcut held only during a Dictation. While it's held, the app being dictated into doesn't get Esc.</div>
+        </div>
+        <div class="decision">
+          <div class="q">Show ■ (finish) in Hold mode?</div>
+          <select id="c_finishInHold"><option value="yes">Yes, same Overlay in both modes</option><option value="no">No, Hold mode shows only ×</option></select>
+          <div class="muted">In Hold mode, releasing the key finishes, so ■ is mostly for mouse users.</div>
+        </div>
+        <div class="decision">
+          <div class="q">A very short Hold-mode press (under 300 ms)…</div>
+          <select id="c_tap">
+            <option value="discard">…is an accident: discard it, Overlay vanishes</option>
+            <option value="latch">…switches this Dictation to Toggle (next press finishes)</option>
+            <option value="normal">…is a normal (tiny) Dictation</option>
+          </select>
+          <div class="muted">Overlaps the ticket “What is the hotkey design?”. Here it's only about what the Overlay shows.</div>
+        </div>
+        <div class="decision">
+          <div class="q">Can × / Esc cancel while transcribing?</div>
+          <select id="c_cancelTranscribing"><option value="yes">Yes, discard the result</option><option value="no">No, × hides while transcribing</option></select>
+        </div>
+        <div class="decision">
+          <div class="q">Hotkey pressed while the last Dictation is still transcribing</div>
+          <select id="c_hotkeyBusy">
+            <option value="ignore">Ignore it (Overlay nudges)</option>
+            <option value="startNew">Start a new Dictation; the earlier one still pastes when ready</option>
+          </select>
+        </div>
+        <div class="decision">
+          <div class="q">After the paste</div>
+          <select id="c_done">
+            <option value="flash">Show a brief ✓ (≈0.6 s), then hide</option>
+            <option value="hide">Hide immediately</option>
+          </select>
+        </div>
+        <div class="decision">
+          <div class="q">While listening, also show</div>
+          <label class="t"><input type="checkbox" id="c_timer"> elapsed time</label>
+          <label class="t"><input type="checkbox" id="c_noSignal" checked> a “No sound from the mic” hint after 3 s without signal</label>
+        </div>
+        <div class="decision">
+          <div class="q">When the paste can't happen (Secure Input is on)</div>
+          <select id="c_blocked">
+            <option value="clipboard">Leave the text on the clipboard and say so</option>
+            <option value="drop">Say it failed; text is only in History</option>
+          </select>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* =====================================================================
+   Portable module: the Overlay state model. Pure: no DOM, no timers.
+   step(state, event) -> { state, effects }
+   The page shell owns timers and the fake engine and feeds events back.
+   ===================================================================== */
+const OverlayModel = (() => {
+  const TAP_MS = 300;
+
+  const defaultConfig = {
+    mode: 'hold',                       // 'hold' | 'toggle'
+    esc: 'listening+transcribing',      // 'listening+transcribing' | 'listening' | 'never'
+    finishInHold: 'yes',                // 'yes' | 'no'
+    tap: 'discard',                     // 'discard' | 'latch' | 'normal'
+    cancelTranscribing: 'yes',          // 'yes' | 'no'
+    hotkeyBusy: 'ignore',               // 'ignore' | 'startNew'
+    done: 'flash',                      // 'flash' | 'hide'
+    timer: false,
+    noSignalHint: true,
+    blocked: 'clipboard',               // 'clipboard' | 'drop'
+  };
+
+  const initial = (config = defaultConfig) => ({
+    config,
+    phase: 'hidden',          // hidden | listening | transcribing | done | notice
+    drive: null,              // 'hold' | 'toggle' — how THIS Dictation is driven (latch can turn hold into toggle)
+    keyDownAt: null,
+    keyHeld: false,
+    ignoreKeyUp: false,       // set when the Dictation ended while the key was still held
+    loadingModel: false,
+    hint: null,               // e.g. 'No sound from the mic'
+    notice: null,             // { kind, text, opens? }
+    background: 0,            // earlier Dictations still transcribing behind a newer one
+    dictations: 0,            // count, for the log
+  });
+
+  const escHeld = (s) => {
+    const e = s.config.esc;
+    if (e === 'never') return false;
+    if (s.phase === 'listening') return true;
+    return s.phase === 'transcribing' && e === 'listening+transcribing' && s.config.cancelTranscribing === 'yes';
+  };
+
+  // Effects the rest of talkr would perform. Purely descriptive.
+  const fx = (...list) => list.filter(Boolean);
+
+  function withEsc(prev, next, effects) {
+    const was = escHeld(prev), is = escHeld(next);
+    if (!was && is) effects.push('Grab Esc as a global shortcut');
+    if (was && !is) effects.push('Release Esc');
+    return { state: next, effects };
+  }
+
+  function startDictation(s, ev) {
+    if (!ev.env.hasModel) {
+      return { state: { ...s, phase: 'notice', notice: { kind: 'noModel', text: 'No Model yet. Click to choose one', opens: 'Models' }, keyHeld: ev.kind === 'hotkeyDown', ignoreKeyUp: true },
+               effects: fx('Show Overlay', 'Auto-hide in 2.5 s') };
+    }
+    if (!ev.env.mic) {
+      return { state: { ...s, phase: 'notice', notice: { kind: 'noMic', text: 'Microphone unavailable. Click for settings', opens: 'Settings' }, keyHeld: true, ignoreKeyUp: true },
+               effects: fx('Show Overlay', 'Auto-hide in 2.5 s') };
+    }
+    const next = { ...s, phase: 'listening', drive: s.config.mode, keyDownAt: ev.at, keyHeld: true, ignoreKeyUp: false,
+                   hint: null, notice: null, loadingModel: false, dictations: s.dictations + 1 };
+    return withEsc(s, next, fx(
+      s.phase === 'hidden' || s.phase === 'done' || s.phase === 'notice' ? 'Show Overlay at bottom-centre of the focused screen' : null,
+      'Start microphone', 'Pause playing media (if any)',
+      ev.env.loaded ? null : 'Start loading the Model in the worker (in parallel)'));
+  }
+
+  function finish(s, ev) {
+    const next = { ...s, phase: 'transcribing', hint: null, loadingModel: !ev.env.loaded, ignoreKeyUp: s.keyHeld };
+    return withEsc(s, next, fx('Stop microphone', 'Trim silence, then transcribe', next.loadingModel ? 'Show “Loading Model…” until it is ready' : null));
+  }
+
+  function cancel(s, how) {
+    const next = { ...s, phase: s.background > 0 ? 'transcribing' : 'hidden', hint: null, ignoreKeyUp: s.keyHeld, loadingModel: false };
+    return withEsc(s, next, fx(
+      s.phase === 'listening' ? 'Stop microphone, throw the audio away' : 'Throw the transcription away',
+      'Resume media now (only what talkr paused)',
+      next.phase === 'hidden' ? 'Hide Overlay' : null,
+      `(cancelled by ${how})`));
+  }
+
+  function step(s, ev) {
+    const c = s.config;
+    switch (ev.kind) {
+
+      case 'configure':
+        return { state: { ...s, config: { ...c, ...ev.patch } }, effects: [] };
+
+      case 'hotkeyDown': {
+        if (s.keyHeld) return { state: s, effects: [] }; // key-repeat
+        if (s.phase === 'hidden' || s.phase === 'done' || s.phase === 'notice') return startDictation(s, ev);
+        if (s.phase === 'listening') {
+          // second press: finishes in toggle (or latched) mode
+          if (s.drive === 'toggle') return finish({ ...s, keyHeld: true }, ev);
+          return { state: s, effects: [] };
+        }
+        if (s.phase === 'transcribing') {
+          if (c.hotkeyBusy === 'startNew') {
+            const r = startDictation({ ...s, background: s.background + 1 }, ev);
+            r.effects.unshift('Earlier Dictation keeps transcribing in the background');
+            return r;
+          }
+          return { state: { ...s, keyHeld: true, ignoreKeyUp: true, hint: 'Still transcribing…' }, effects: fx('Nudge the Overlay (small shake)') };
+        }
+        return { state: s, effects: [] };
+      }
+
+      case 'hotkeyUp': {
+        const s2 = { ...s, keyHeld: false };
+        if (s.ignoreKeyUp) return { state: { ...s2, ignoreKeyUp: false }, effects: [] };
+        if (s.phase !== 'listening' || s.drive !== 'hold') return { state: s2, effects: [] };
+        const held = ev.at - s.keyDownAt;
+        if (held < TAP_MS) {
+          if (c.tap === 'discard') return cancel(s2, `a ${Math.round(held)} ms tap (treated as accidental)`);
+          if (c.tap === 'latch') return { state: { ...s2, drive: 'toggle' }, effects: fx(`${Math.round(held)} ms tap: this Dictation is now driven like Toggle mode; press again to finish`) };
+        }
+        return finish(s2, ev);
+      }
+
+      case 'clickFinish':
+        if (s.phase !== 'listening') return { state: s, effects: [] };
+        return finish(s, ev);
+
+      case 'clickCancel':
+        if (s.phase === 'listening') return cancel(s, '×');
+        if (s.phase === 'transcribing' && c.cancelTranscribing === 'yes') return cancel(s, '×');
+        return { state: s, effects: [] };
+
+      case 'esc':
+        if (!escHeld(s)) return { state: s, effects: fx('Esc goes to the focused app as normal') };
+        return cancel(s, 'Esc');
+
+      case 'noSignal':
+        if (s.phase !== 'listening' || !c.noSignalHint) return { state: s, effects: [] };
+        return { state: { ...s, hint: 'No sound from the mic' }, effects: [] };
+
+      case 'modelReady':
+        if (!s.loadingModel) return { state: s, effects: [] };
+        return { state: { ...s, loadingModel: false }, effects: fx('Model loaded; transcription starts') };
+
+      case 'transcribed': {
+        // Earlier (background) Dictations always resolve first, so text lands in the order it was spoken.
+        if (s.background > 0) {
+          return { state: { ...s, background: s.background - 1 },
+                   effects: ev.env.secure ? fx('Earlier Dictation: couldn’t paste, saved to History') : fx('Paste the earlier Dictation’s text at cursor', 'Save to History') };
+        }
+        if (s.phase !== 'transcribing') return { state: s, effects: [] };
+        if (ev.env.secure) {
+          const text = c.blocked === 'clipboard' ? "Couldn't paste here. Text is on the clipboard" : "Couldn't paste here. Saved to History";
+          const next = { ...s, phase: 'notice', notice: { kind: 'blocked', text } };
+          return withEsc(s, next, fx('Save to History', c.blocked === 'clipboard' ? 'Put text on clipboard (do NOT restore old clipboard)' : null, 'Resume media', 'Auto-hide in 2.5 s'));
+        }
+        const next = { ...s, phase: c.done === 'flash' ? 'done' : 'hidden', hint: null };
+        return withEsc(s, next, fx('Paste at cursor (clipboard paste, then restore)', 'Save to History', 'Resume media (only what talkr paused)',
+          c.done === 'flash' ? 'Show ✓, hide after 0.6 s' : 'Hide Overlay'));
+      }
+
+      case 'empty': {
+        if (s.phase !== 'transcribing') return { state: s, effects: [] };
+        const next = { ...s, phase: 'notice', notice: { kind: 'empty', text: 'Nothing heard' } };
+        return withEsc(s, next, fx('No paste, nothing saved', 'Resume media', 'Auto-hide in 1.5 s'));
+      }
+
+      case 'failed': {
+        if (s.phase !== 'transcribing') return { state: s, effects: [] };
+        const next = { ...s, phase: 'notice', notice: { kind: 'failed', text: 'Transcription failed. Click for details', opens: 'History' } };
+        return withEsc(s, next, fx('No paste', 'Resume media', 'Auto-hide in 2.5 s'));
+      }
+
+      case 'timeout':
+        if (s.phase === 'done' || s.phase === 'notice') return { state: { ...s, phase: 'hidden', notice: null }, effects: fx('Hide Overlay') };
+        return { state: s, effects: [] };
+
+      case 'clickNotice':
+        if (s.phase !== 'notice' || !s.notice.opens) return { state: s, effects: [] };
+        return { state: { ...s, phase: 'hidden', notice: null }, effects: fx('Hide Overlay', `Open the talkr window at ${s.notice.opens}`) };
+    }
+    return { state: s, effects: [] };
+  }
+
+  return { initial, step, defaultConfig, escHeld, TAP_MS };
+})();
+</script>
+
+<script>
+/* =====================================================================
+   Throwaway page shell.
+   ===================================================================== */
+const $ = (id) => document.getElementById(id);
+const env = () => ({
+  hasModel: $('w_hasModel').checked, loaded: $('w_loaded').checked, mic: $('w_mic').checked,
+  secure: $('w_secure').checked, speaking: $('w_speaking').checked, deadMic: $('w_deadMic').checked,
+});
+const readConfig = () => ({
+  mode: $('c_mode').value, esc: $('c_esc').value, finishInHold: $('c_finishInHold').value, tap: $('c_tap').value,
+  cancelTranscribing: $('c_cancelTranscribing').value, hotkeyBusy: $('c_hotkeyBusy').value, done: $('c_done').value,
+  timer: $('c_timer').checked, noSignalHint: $('c_noSignal').checked, blocked: $('c_blocked').value,
+});
+
+let S = OverlayModel.initial(readConfig());
+let prevS = S;
+let log = [];
+let fieldText = 'Meeting notes: ';
+let timers = [];
+let listenStart = 0;
+const SAMPLES = ['Let\'s move the review to Thursday afternoon.', 'Remember to send the invoice to the client.', 'The build passes on my machine.', 'Buy oat milk and coffee beans.'];
+let sampleI = 0;
+
+const LABEL = {
+  hotkeyDown: 'Hotkey pressed', hotkeyUp: 'Hotkey released', clickFinish: 'Clicked ■ finish', clickCancel: 'Clicked × cancel',
+  esc: 'Pressed Esc', noSignal: 'Mic silent for 3 s', modelReady: 'Model finished loading', transcribed: 'Transcription returned text',
+  empty: 'Nothing left after silence trimming', failed: 'Transcription failed', timeout: 'Auto-hide timer fired', clickNotice: 'Clicked the Overlay message',
+};
+
+function clearTimers() { timers.forEach(clearTimeout); timers = []; }
+function later(ms, fn) { timers.push(setTimeout(fn, ms)); }
+
+function dispatch(kind, extra = {}) {
+  const ev = { kind, at: extra.at ?? performance.now(), env: env(), ...extra };
+  prevS = S;
+  const { state, effects } = OverlayModel.step(S, ev);
+  S = state;
+  if (kind !== 'configure') log.unshift({ ev: LABEL[kind] || kind, effects });
+  for (const e of effects) {
+    if (e.startsWith('Paste')) {
+      const t = SAMPLES[sampleI++ % SAMPLES.length];
+      fieldText += (fieldText.endsWith(' ') ? '' : ' ') + t;
+    }
+  }
+  if (prevS.phase !== 'listening' && S.phase === 'listening') listenStart = performance.now();
+  autoplay(prevS, S, ev);
+  render();
+}
+
+// Free-play "engine": turns phases into follow-up events after realistic delays.
+function autoplay(prev, s, ev) {
+  if (s.phase === 'done' && prev.phase !== 'done') later(600, () => dispatch('timeout'));
+  if (s.phase === 'notice' && (prev.phase !== 'notice' || prev.notice !== s.notice)) later(s.notice.kind === 'empty' ? 1500 : 2500, () => dispatch('timeout'));
+  if (!$('w_sim').checked) return;
+  if (s.phase === 'listening' && prev.phase !== 'listening' && ev.env.deadMic) {
+    later(3000, () => { if (S.phase === 'listening') dispatch('noSignal'); });
+  }
+  const startedTranscribing = s.phase === 'transcribing' && (prev.phase !== 'transcribing' || prev.loadingModel !== s.loadingModel);
+  if (startedTranscribing) {
+    const spoke = ev.env.speaking && !ev.env.deadMic;
+    if (s.loadingModel) {
+      later(2500, () => { $('w_loaded').checked = true; dispatch('modelReady'); });
+    } else {
+      later(700, () => { if (S.phase === 'transcribing' && !S.loadingModel) dispatch(spoke ? 'transcribed' : 'empty'); });
+    }
+  }
+  if (s.background > prev.background) {
+    later(900, () => dispatch('transcribed'));
+  }
+}
+
+/* ---------- rendering ---------- */
+let analyser = null, micData = null;
+const BARS = 15;
+
+function renderOverlay() {
+  const o = $('overlay');
+  const s = S, c = s.config;
+  o.className = 'overlay' + (s.phase !== 'hidden' ? ' show' : '') + (s.phase === 'notice' ? ' notice' : '');
+  if (s.phase === 'hidden') return;
+  const showFinish = s.phase === 'listening' && !(s.drive === 'hold' && c.finishInHold === 'no');
+  const showCancel = s.phase === 'listening' || (s.phase === 'transcribing' && c.cancelTranscribing === 'yes');
+  let mid = '';
+  if (s.phase === 'listening') {
+    mid = s.hint ? `<span class="hint">${s.hint}</span>` : `<div class="wave" id="wave">${'<i></i>'.repeat(BARS)}</div>`;
+    if (c.timer) mid += `<span class="timer" id="timer">0:00</span>`;
+  } else if (s.phase === 'transcribing') {
+    mid = `<span class="olabel shimmer" style="width:${s.hint ? 'auto' : '110px'};text-align:center">${s.hint || (s.loadingModel ? 'Loading Model…' : 'Transcribing…')}</span>`;
+  } else if (s.phase === 'done') {
+    mid = `<span class="icon" style="color:var(--green)">✓</span>`;
+  } else if (s.phase === 'notice') {
+    const icon = { empty: '…', noModel: '⚠︎', noMic: '⚠︎', failed: '⚠︎', blocked: '⎘' }[s.notice.kind];
+    o.innerHTML = `<span class="icon">${icon}</span><span class="olabel">${s.notice.text}</span>`;
+    return;
+  }
+  const left = s.phase === 'done' ? '' : `<button class="ob cancel ${showCancel ? '' : 'ghost'}" data-ov="cancel" title="Cancel">×</button>`;
+  const right = s.phase === 'done' ? '' : `<button class="ob finish ${showFinish ? '' : 'ghost'}" data-ov="finish" title="Finish"></button>`;
+  o.innerHTML = left + mid + right;
+  if (s.phase === 'done') o.style.padding = '0 4px'; else o.style.padding = '';
+}
+
+function animate() {
+  const w = document.getElementById('wave');
+  if (w && S.phase === 'listening') {
+    const bars = w.children;
+    const e = env();
+    let level;
+    if (analyser) {
+      analyser.getByteTimeDomainData(micData);
+      let sum = 0; for (const v of micData) sum += ((v - 128) / 128) ** 2;
+      level = Math.min(1, Math.sqrt(sum / micData.length) * 6);
+    } else {
+      const t = performance.now() / 1000;
+      level = e.deadMic ? 0 : e.speaking ? 0.35 + 0.35 * Math.abs(Math.sin(t * 3.1) * Math.sin(t * 1.7 + 1)) + Math.random() * 0.25 : 0.04 + Math.random() * 0.03;
+    }
+    for (let i = 0; i < bars.length; i++) {
+      const centre = 1 - Math.abs(i - (bars.length - 1) / 2) / ((bars.length - 1) / 2);
+      const h = 3 + level * 22 * (0.35 + 0.65 * centre) * (0.6 + Math.random() * 0.4);
+      bars[i].style.height = Math.min(24, h).toFixed(1) + 'px';
+    }
+  }
+  const t = document.getElementById('timer');
+  if (t && S.phase === 'listening') {
+    const sec = Math.floor((performance.now() - listenStart) / 1000);
+    t.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+  }
+  requestAnimationFrame(animate);
+}
+
+const PHASE_TEXT = {
+  hidden: 'Hidden (no Dictation)', listening: 'Listening', transcribing: 'Transcribing', done: 'Pasted ✓', notice: 'Showing a message',
+};
+
+function renderState() {
+  const s = S, p = prevS;
+  const rows = [
+    ['Overlay', PHASE_TEXT[s.phase], PHASE_TEXT[p.phase]],
+    ['Hotkey mode', s.config.mode === 'hold' ? 'Hold mode' : 'Toggle mode', p.config.mode === 'hold' ? 'Hold mode' : 'Toggle mode'],
+    ['This Dictation ends by', s.phase === 'listening' ? (s.drive === 'hold' ? 'releasing the hotkey' : 'pressing the hotkey again') + (s.config.mode === 'hold' && s.drive === 'toggle' ? ' (latched by a tap)' : '') : '—',
+      p.phase === 'listening' ? (p.drive === 'hold' ? 'releasing the hotkey' : 'pressing the hotkey again') + (p.config.mode === 'hold' && p.drive === 'toggle' ? ' (latched by a tap)' : '') : '—'],
+    ['Hotkey held down', s.keyHeld ? 'yes' : 'no', p.keyHeld ? 'yes' : 'no'],
+    ['Esc belongs to', OverlayModel.escHeld(s) ? 'talkr (cancels)' : 'the focused app', OverlayModel.escHeld(p) ? 'talkr (cancels)' : 'the focused app'],
+    ['Model', s.loadingModel ? 'loading…' : (env().loaded ? 'in memory' : 'not loaded'), p.loadingModel ? 'loading…' : (env().loaded ? 'in memory' : 'not loaded')],
+    ['Message / hint', s.notice ? s.notice.text : (s.hint || '—'), p.notice ? p.notice.text : (p.hint || '—')],
+    ['Transcribing behind', s.background ? `${s.background} earlier Dictation(s)` : '—', p.background ? `${p.background} earlier Dictation(s)` : '—'],
+  ];
+  $('state').innerHTML = rows.map(([k, v, pv]) => `<dt>${k}</dt><dd class="${v !== pv ? 'changed' : ''}">${v}</dd>`).join('');
+  $('trayDot').className = 'tray-dot' + (s.phase === 'listening' ? ' rec' : '');
+}
+
+function renderLog() {
+  $('log').innerHTML = log.slice(0, 40).map((l) =>
+    `<li><div class="ev">${l.ev}</div>${l.effects.length ? `<div class="fx">→ ${l.effects.map((e) => `<b>${e}</b>`).join(' · ')}</div>` : '<div class="fx">→ nothing happens</div>'}</li>`).join('');
+}
+
+function renderField() {
+  const secure = env().secure;
+  $('field').className = 'field' + (secure ? ' secure' : '');
+  $('appTitle').textContent = secure ? 'Login — password field (Secure Input on)' : 'Notes — focused app';
+  $('field').innerHTML = (secure ? '••••••' : fieldText.replace(/</g, '&lt;')) + '<span class="caret"></span>';
+}
+
+function render() { renderOverlay(); renderState(); renderLog(); renderField(); renderScenario(); }
+
+/* ---------- wiring ---------- */
+$('overlay').addEventListener('mousedown', (e) => {
+  const b = e.target.closest('[data-ov]');
+  if (b) { e.preventDefault(); dispatch(b.dataset.ov === 'cancel' ? 'clickCancel' : 'clickFinish'); return; }
+  if (S.phase === 'notice') dispatch('clickNotice');
+});
+const hk = $('hotkeyBtn');
+hk.addEventListener('pointerdown', (e) => { e.preventDefault(); hk.classList.add('down'); dispatch('hotkeyDown'); });
+const up = () => { if (hk.classList.contains('down')) { hk.classList.remove('down'); dispatch('hotkeyUp'); } };
+hk.addEventListener('pointerup', up); hk.addEventListener('pointerleave', up);
+document.addEventListener('keydown', (e) => {
+  if (e.code === 'AltRight' && !e.repeat) { e.preventDefault(); hk.classList.add('down'); dispatch('hotkeyDown'); }
+  if (e.key === 'Escape') dispatch('esc');
+});
+document.addEventListener('keyup', (e) => { if (e.code === 'AltRight') { e.preventDefault(); up(); } });
+document.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', () => dispatch(b.dataset.act)));
+document.querySelectorAll('#decisions select, #decisions input').forEach((el) => el.addEventListener('change', () => dispatch('configure', { patch: readConfig() })));
+document.querySelectorAll('input[id^="w_"]').forEach((el) => el.addEventListener('change', render));
+$('resetBtn').addEventListener('click', () => reset());
+$('realMic').addEventListener('click', async () => {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const ctx = new AudioContext(); const src = ctx.createMediaStreamSource(stream);
+    analyser = ctx.createAnalyser(); analyser.fftSize = 1024; micData = new Uint8Array(analyser.fftSize); src.connect(analyser);
+    $('realMic').textContent = 'Real mic on'; $('realMic').disabled = true;
+  } catch (err) { $('realMic').textContent = 'Mic blocked by the browser'; }
+});
+
+function reset(worldPatch = {}, configPatch = {}) {
+  clearTimers();
+  const world = { w_sim: true, w_speaking: true, w_hasModel: true, w_loaded: true, w_mic: true, w_secure: false, w_deadMic: false, ...worldPatch };
+  for (const [k, v] of Object.entries(world)) $(k).checked = v;
+  const cfg = { ...OverlayModel.defaultConfig, ...configPatch };
+  $('c_mode').value = cfg.mode; $('c_esc').value = cfg.esc; $('c_finishInHold').value = cfg.finishInHold; $('c_tap').value = cfg.tap;
+  $('c_cancelTranscribing').value = cfg.cancelTranscribing; $('c_hotkeyBusy').value = cfg.hotkeyBusy; $('c_done').value = cfg.done;
+  $('c_timer').checked = cfg.timer; $('c_noSignal').checked = cfg.noSignalHint; $('c_blocked').value = cfg.blocked;
+  S = OverlayModel.initial(readConfig()); prevS = S; log = []; fieldText = 'Meeting notes: '; sampleI = 0;
+  render();
+}
+
+/* ---------- guided walkthroughs ---------- */
+// A step: [label, fn]. Walkthroughs turn the engine simulation off so every run is the same.
+const down = () => dispatch('hotkeyDown');
+const upEv = () => dispatch('hotkeyUp');
+const tapNow = () => { const t = performance.now(); dispatch('hotkeyDown', { at: t }); dispatch('hotkeyUp', { at: t + 120 }); };
+const holdRelease = () => { dispatch('hotkeyUp', { at: S.keyDownAt + 2400 }); };
+
+const SCENARIOS = [
+  { name: 'Hold mode', setup: () => reset({ w_sim: false }, { mode: 'hold' }),
+    text: 'The everyday case. Hold the hotkey, speak, let go. Watch the Overlay go Listening → Transcribing → ✓ → gone, and when Esc belongs to talkr.',
+    steps: [['Press and keep holding the hotkey', down], ['Release it after speaking', holdRelease], ['Transcription returns text', () => dispatch('transcribed')], ['Auto-hide timer fires', () => dispatch('timeout')]] },
+  { name: 'Toggle mode', setup: () => reset({ w_sim: false }, { mode: 'toggle' }),
+    text: 'Press once to start, talk hands-free, press again to finish. The key-up after each press does nothing.',
+    steps: [['Press the hotkey', down], ['Let go of it (nothing should happen)', upEv], ['Press the hotkey again to finish', down], ['Let go', upEv], ['Transcription returns text', () => dispatch('transcribed')]] },
+  { name: 'Cancel: × vs Esc', setup: () => reset({ w_sim: false }, { mode: 'toggle' }),
+    text: 'Cancel while listening with Esc, then start again and cancel while transcribing with ×. Media resumes immediately on cancel; nothing is pasted or saved.',
+    steps: [['Press the hotkey', down], ['Let go', upEv], ['Press Esc', () => dispatch('esc')], ['Press the hotkey again', down], ['Let go', upEv], ['Press it to finish', down], ['Let go', upEv], ['Click × while transcribing', () => dispatch('clickCancel')], ['Press Esc now (it goes to the app)', () => dispatch('esc')]] },
+  { name: 'Hold mode: accidental tap', setup: () => reset({ w_sim: false }, { mode: 'hold' }),
+    text: 'A 120 ms tap in Hold mode. Try it with each option of “A very short Hold-mode press” in Open decisions: discard, latch into Toggle, or a normal tiny Dictation.',
+    steps: [['Tap the hotkey quickly (120 ms)', tapNow], ['Press the hotkey again', down], ['Let go', upEv]] },
+  { name: 'Hold mode: click ■ while holding', setup: () => reset({ w_sim: false }, { mode: 'hold' }),
+    text: 'You finish with the mouse while the key is still down. The later key release must not start or end anything.',
+    steps: [['Press and keep holding the hotkey', down], ['Click ■ finish', () => dispatch('clickFinish')], ['Now release the hotkey', holdRelease], ['Transcription returns text', () => dispatch('transcribed')]] },
+  { name: 'Silence only', setup: () => reset({ w_sim: false, w_speaking: false }, { mode: 'hold' }),
+    text: 'You pressed the hotkey but said nothing. Silence trimming leaves no audio, so nothing is transcribed or pasted.',
+    steps: [['Press and hold', down], ['Release', holdRelease], ['Nothing left after silence trimming', () => dispatch('empty')], ['Auto-hide timer fires', () => dispatch('timeout')]] },
+  { name: 'First Dictation (Model cold)', setup: () => reset({ w_sim: false, w_loaded: false }, { mode: 'hold' }),
+    text: 'The Model loads on the first Dictation (and after 45 min idle). Loading starts when you press the hotkey, so a long Dictation often hides it; a short one shows “Loading Model…”.',
+    steps: [['Press and hold', down], ['Release quickly-ish', holdRelease], ['Model finished loading', () => { $('w_loaded').checked = true; dispatch('modelReady'); }], ['Transcription returns text', () => dispatch('transcribed')]] },
+  { name: 'No Model yet', setup: () => reset({ w_sim: false, w_hasModel: false }, { mode: 'hold' }),
+    text: 'Fresh install, nothing downloaded. The Overlay explains instead of listening; clicking it opens the Models page.',
+    steps: [['Press the hotkey', down], ['Release', upEv], ['Click the message', () => dispatch('clickNotice')]] },
+  { name: 'Mic is dead', setup: () => reset({ w_sim: false, w_deadMic: true }, { mode: 'toggle' }),
+    text: 'Wrong input device or a hardware mute: the waveform stays flat. After 3 s the Overlay says so.',
+    steps: [['Press the hotkey', down], ['Let go', upEv], ['Mic silent for 3 s', () => dispatch('noSignal')], ['Press Esc', () => dispatch('esc')]] },
+  { name: 'Password field', setup: () => reset({ w_sim: false, w_secure: true }, { mode: 'hold' }),
+    text: 'Secure Input is on (a password field has focus), so Cmd+V can’t be posted. Compare the two “When the paste can’t happen” options.',
+    steps: [['Press and hold', down], ['Release', holdRelease], ['Transcription returns text', () => dispatch('transcribed')]] },
+  { name: 'Hotkey while transcribing', setup: () => reset({ w_sim: false, w_loaded: false }, { mode: 'hold' }),
+    text: 'The Model is cold, so the first Dictation is stuck transcribing when you press again. Compare “Ignore it” and “Start a new Dictation”.',
+    steps: [['Press and hold', down], ['Release', holdRelease], ['Press the hotkey again', down], ['Release', holdRelease], ['Model finished loading', () => { $('w_loaded').checked = true; dispatch('modelReady'); }], ['Transcription returns text', () => dispatch('transcribed')], ['Next transcription returns text', () => dispatch('transcribed')]] },
+];
+
+let current = 0, stepI = 0;
+function renderTabs() {
+  $('tabs').innerHTML = SCENARIOS.map((sc, i) => `<button class="tab ${i === current ? 'on' : ''}" data-tab="${i}">${sc.name}</button>`).join('');
+  $('tabs').querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => { current = +b.dataset.tab; startScenario(); }));
+}
+function startScenario() { stepI = 0; SCENARIOS[current].setup(); renderTabs(); renderScenario(); }
+function renderScenario() {
+  const sc = SCENARIOS[current];
+  if (!sc) return;
+  $('scenario').innerHTML = `<div class="watch">${sc.text}</div>
+    <ol class="steps">${sc.steps.map(([l], i) => `<li class="${i < stepI ? 'done' : i === stepI ? 'next' : ''}"><span class="n">${i + 1}</span><button class="b" data-step="${i}" ${i !== stepI ? 'disabled' : ''}>${l}</button></li>`).join('')}</ol>
+    <div class="row" style="margin-top:8px"><button class="b" id="restartSc">Restart this walkthrough</button></div>`;
+  $('scenario').querySelectorAll('[data-step]').forEach((b) => b.addEventListener('click', () => { const i = +b.dataset.step; stepI = i + 1; sc.steps[i][1](); }));
+  $('restartSc').addEventListener('click', startScenario);
+}
+
+renderTabs();
+reset();
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>
