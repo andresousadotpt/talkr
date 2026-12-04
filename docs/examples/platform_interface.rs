@@ -1,8 +1,8 @@
-//! What is, and isn't, a Seam (see GLOSSARY.md).
+//! What is, and isn't, a Platform interface (see GLOSSARY.md).
 //!
-//! Run: rustc docs/examples/seam.rs -o /tmp/seam && /tmp/seam
+//! Run: rustc docs/examples/platform_interface.rs -o /tmp/platform_interface && /tmp/platform_interface
 
-// ---------- A seam ----------
+// ---------- A platform interface ----------
 
 trait TextInserter {
     fn insert(&self, text: &str);
@@ -22,14 +22,14 @@ impl TextInserter for FakeInserter {
     }
 }
 
-// The core. The seam is the `inserter.insert(..)` call: this function never
+// The core. `TextInserter` is the platform interface: this function never
 // changes, yet what happens there depends on which inserter it was handed.
 // Adding Windows = a new `impl TextInserter`, not an edit here.
 fn finish_dictation(inserter: &dyn TextInserter, transcript: &str) {
     inserter.insert(transcript);
 }
 
-// ---------- Not a seam: hardwired ----------
+// ---------- Not a platform interface: hardwired ----------
 
 // The behavior lives inside the function. To use another OS, or a fake in
 // tests, you must edit this function.
@@ -37,7 +37,7 @@ fn finish_dictation_hardwired(transcript: &str) {
     println!("[macOS] typing: {transcript}");
 }
 
-// ---------- Not a seam: branching on a value ----------
+// ---------- Not a platform interface: branching on a value ----------
 
 enum Os {
     Mac,
@@ -46,7 +46,7 @@ enum Os {
 
 // Behavior does change with the value passed in, but every variant is
 // written *inside* the core. Adding Linux means editing this function, so
-// the place itself has to change. That's the opposite of a seam.
+// the place itself has to change. That's the opposite of a platform interface.
 fn finish_dictation_match(os: Os, transcript: &str) {
     match os {
         Os::Mac => println!("[macOS] typing: {transcript}"),

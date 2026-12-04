@@ -76,18 +76,17 @@ _Avoid_: Log, archive
 
 ### Code
 
-**Seam**:
-"A place where you can alter behavior in your program without editing in that place." Michael Feathers, _Working Effectively with Legacy Code_ (2004); see also Martin Fowler, [Legacy Seam](https://martinfowler.com/bliki/LegacySeam.html).
-In talkr: a trait at a planned place where talkr swaps one implementation for another, one per OS or per **Runtime** (e.g. **Transcriber**, **Text inserter**). There is a Seam only where another OS or **Runtime** does the same thing with different code; something only macOS has gets none. The full list is in `docs/adr/0002-seams.md`, and the crate each one lives in is in `docs/adr/0003-workspace-crates.md`.
-Put simply: the core calls a trait (an interface, in other languages) and doesn't know which implementation it gets. Startup code picks one (macOS, Windows, a test fake), so behavior changes without editing the core. A `match` on a value inside the core is not a seam. Examples of both are in `docs/examples/seam.rs`.
-_Avoid_: Variation point, extension point, port, plugin
+**Platform interface**:
+A trait (Rust's word for an interface) that talkr calls without knowing which implementation it gets; startup code picks one per OS or per **Runtime** (macOS, Windows, a test fake), so behavior changes without editing the caller. This is the Strategy pattern; see [Refactoring Guru: Strategy](https://refactoring.guru/design-patterns/strategy).
+There is one only where another OS or **Runtime** does the same thing with different code (e.g. **Transcriber**, **Text inserter**); something only macOS has gets none, and a `match` on the OS inside the core is not one. The full list is in `docs/adr/0002-platform-interfaces.md`, the crate each one lives in is in `docs/adr/0003-workspace-crates.md`, and examples of what is and isn't one are in `docs/examples/platform_interface.rs`.
+_Avoid_: Seam (the same idea in Michael Feathers' and Matt Pocock's wording), port, plugin, extension point, interface or strategy (alone)
 
 **Dictation core**:
-The part of talkr that runs a **Dictation** from start to paste. It only calls **Seams**, so it never knows the OS, the UI or the **Runtime**, and runs in tests against fakes.
+The part of talkr that runs a **Dictation** from start to paste. It only calls **Platform interfaces**, so it never knows the OS, the UI or the **Runtime**, and runs in tests against fakes.
 _Avoid_: Engine, backend, brain
 
 **Transcriber**:
-The **Seam** the **Dictation core** calls to turn a **Dictation**'s audio into text. It hides which **Runtime** and **Model** do the work.
+The **Platform interface** the **Dictation core** calls to turn a **Dictation**'s audio into text. It hides which **Runtime** and **Model** do the work.
 _Avoid_: Engine, speech service
 
 **Worker**:
@@ -99,27 +98,27 @@ The **Transcriber** talkr ships: it sends a **Dictation**'s audio to the **Worke
 _Avoid_: Remote transcriber, client
 
 **Hotkey listener**:
-The **Seam** that watches the keyboard and reports when the **Hotkey** goes down and up.
+The **Platform interface** that watches the keyboard and reports when the **Hotkey** goes down and up.
 _Avoid_: Shortcut handler, key hook
 
 **Text inserter**:
-The **Seam** that puts a **Dictation**'s text at the cursor of the app the user is typing in, and names that app.
+The **Platform interface** that puts a **Dictation**'s text at the cursor of the app the user is typing in, and names that app.
 _Avoid_: Paster, typer, output
 
 **Channel source**:
-The **Seam** that captures one **Channel**'s audio.
+The **Platform interface** that captures one **Channel**'s audio.
 _Avoid_: Audio input, recorder
 
 **Media controller**:
-The **Seam** that pauses whatever is playing when a **Dictation** starts and resumes it afterwards.
+The **Platform interface** that pauses whatever is playing when a **Dictation** starts and resumes it afterwards.
 _Avoid_: Player control, now-playing
 
 **Key store**:
-The **Seam** that keeps the secret key **History** is encrypted with, in the OS's own secret storage.
+The **Platform interface** that keeps the secret key **History** is encrypted with, in the OS's own secret storage.
 _Avoid_: Vault, secrets manager
 
 **Permissions**:
-The **Seam** that reports whether talkr may use the microphone and opens the OS settings to grant it.
+The **Platform interface** that reports whether talkr may use the microphone and opens the OS settings to grant it.
 _Avoid_: Privacy check, consent
 
 **Crate**:

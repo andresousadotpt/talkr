@@ -12,5 +12,5 @@
 ## Consequences
 
 - The Keychain ties the key to talkr's code signature. With one stable signing certificate, rebuilds keep access silently; if the certificate changes, macOS asks once and "Always Allow" fixes it.
-- Keychain access is macOS-specific, so it needs a seam (ADR 0002) before Windows and Linux ports.
+- Keychain access is macOS-specific, so it needs a platform interface (ADR 0002) before Windows and Linux ports.
 - SQLCipher brings cryptography dependencies into the workspace.

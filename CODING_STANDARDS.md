@@ -6,19 +6,19 @@ Sources: [Rust Design Patterns](https://rust-unofficial.github.io/patterns/) and
 
 ## Architecture
 
-Seams are planned strategically; the code behind each one stays simple. The seams and their patterns are listed in `docs/adr/0002-seams.md`, the crate layout in `docs/adr/0003-workspace-crates.md`. Read both before reviewing a diff that touches more than one crate.
+Platform interfaces are planned strategically; the code behind each one stays simple. The platform interfaces and their patterns are listed in `docs/adr/0002-platform-interfaces.md`, the crate layout in `docs/adr/0003-workspace-crates.md`. Read both before reviewing a diff that touches more than one crate.
 
-**Stay behind the seam.** OS-specific or Runtime-specific code lives behind its seam's trait, inside that crate's `#[cfg(target_os)]` or per-Runtime module. A `cfg(target_os)`, macOS API, or Runtime type appearing in `talkr-core`, or in any crate other than the one that owns it, is a _hard violation_.
+**Stay behind the platform interface.** OS-specific or Runtime-specific code lives behind its platform interface's trait, inside that crate's `#[cfg(target_os)]` or per-Runtime module. A `cfg(target_os)`, macOS API, or Runtime type appearing in `talkr-core`, or in any crate other than the one that owns it, is a _hard violation_.
 
 **Point inward.** `talkr-core` depends on nothing OS-specific, Runtime-specific, Tokio or Tauri; implementing crates never depend on each other; only `talkr-app` wires concrete types into the core. A new dependency edge that breaks this is a _hard violation_.
 
-**Use the assigned pattern.** At a seam, use the pattern ADR 0002 assigns: Strategy traits for platforms and Runtimes, typestate plus Commands for the Dictation lifecycle, a Fold of steps for Transcript post-processing. Branching on `Runtime` or on Dictation state with `if`/`match` outside the seam is the defect the pattern exists to prevent.
+**Use the assigned pattern.** At a platform interface, use the pattern ADR 0002 assigns: Strategy traits for platforms and Runtimes, typestate plus Commands for the Dictation lifecycle, a Fold of steps for Transcript post-processing. Branching on `Runtime` or on Dictation state with `if`/`match` outside the platform interface is the defect the pattern exists to prevent.
 
-**Deep seam traits.** Each seam's trait is a small interface hiding one decision likely to change (Parnas). A method that leaks OS or Runtime detail, exists for one caller outside the core, or only forwards a call is a finding.
+**Deep platform interfaces.** Each platform interface is a small trait hiding one decision likely to change (Parnas). A method that leaks OS or Runtime detail, exists for one caller outside the core, or only forwards a call is a finding.
 
-**Honour the contract.** Every implementation of a seam's trait, fakes included, meets the trait's documented errors, panics and timing: no stronger preconditions, no weaker results (Liskov). A fake that never fails where the real one can hides bugs.
+**Honour the contract.** Every implementation of a platform interface, fakes included, meets the trait's documented errors, panics and timing: no stronger preconditions, no weaker results (Liskov). A fake that never fails where the real one can hides bugs.
 
-**A fake for every seam.** Each seam's trait has a fake used by `talkr-core`'s tests, so Dictation behaviour is tested with no OS, no audio device and no Model.
+**A fake for every platform interface.** Each platform interface has a fake used by `talkr-core`'s tests, so Dictation behaviour is tested with no OS, no audio device and no Model.
 
 ### When to abstract
 
@@ -27,12 +27,12 @@ Three different counts, for three different things:
 | What repeats | Act at | Rule |
 |---|---|---|
 | A fact (sample rate, Model metadata, default Hotkey, a permission check) | 1st occurrence | **One home for each fact.** Define it once, in the crate that owns it. |
-| Behaviour that varies (needs Strategy, Command, Visitor, generics) | 2nd real case | **Earn the pattern elsewhere.** Outside ADR 0002's seams, plain functions, enums and closures come first. A new seam is an ADR row first, then code. |
+| Behaviour that varies (needs Strategy, Command, Visitor, generics) | 2nd real case | **Earn the pattern elsewhere.** Outside ADR 0002's platform interfaces, plain functions, enums and closures come first. A new platform interface is an ADR row first, then code. |
 | The same code shape | 3rd copy | Two similar blocks may stay duplicated; extract on the third. |
 
 **Strategic closure only.** Open/Closed applies where ADR 0002 chose to close the code against change, and nowhere else. "This should be extensible" outside that table is not a finding.
 
-**No presumptive features.** No stub OS or Runtime implementations, settings, flags, `Option` fields or `pub` items for features the current issue doesn't ask for (YAGNI). One-implementation seam traits are exempt: they're in ADR 0002 on purpose.
+**No presumptive features.** No stub OS or Runtime implementations, settings, flags, `Option` fields or `pub` items for features the current issue doesn't ask for (YAGNI). One-implementation platform interfaces are exempt: they're in ADR 0002 on purpose.
 
 **Inline the wrong abstraction.** A shared function or generic that grows `bool` or `Option` parameters, or branches on which caller it serves, is inlined back into its callers and re-extracted only if a true common shape appears (Metz).
 
@@ -72,7 +72,7 @@ Three different counts, for three different things:
 
 ## Errors and panics
 
-**Typed errors at crate boundaries.** `talkr-core` and the seam crates return `thiserror` enums that are `Send + Sync`, with lowercase messages and variants the caller can match on (e.g. "permission denied" vs "device disconnected", because onboarding must react differently). `anyhow` with `.context()` is used only inside `talkr-app`. Tauri commands return a small `Serialize` error enum.
+**Typed errors at crate boundaries.** `talkr-core` and the crates implementing platform interfaces return `thiserror` enums that are `Send + Sync`, with lowercase messages and variants the caller can match on (e.g. "permission denied" vs "device disconnected", because onboarding must react differently). `anyhow` with `.context()` is used only inside `talkr-app`. Tauri commands return a small `Serialize` error enum.
 
 **Panics are for bugs.** `panic!` and `assert!` signal a violated, documented contract. Device, permission, file and Model failures are expected at runtime and return `Result`. A panic loses the user's Dictation mid-sentence.
 

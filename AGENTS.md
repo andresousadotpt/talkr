@@ -14,7 +14,7 @@ Uses the five default triage labels (`needs-triage`, `needs-info`, `ready-for-ag
 
 Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
 
-Any talkr-specific name you use with the user (a Seam, a component, a Crate, a Rust or third-party concept) must be in `GLOSSARY.md`. If it isn't, add it with a one- or two-sentence definition before relying on it. Code and third-party terms get a reference URL.
+Any talkr-specific name you use with the user (a platform interface, a component, a Crate, a Rust or third-party concept) must be in `GLOSSARY.md`. If it isn't, add it with a one- or two-sentence definition before relying on it. Code and third-party terms get a reference URL.
 
 ### Asking the user to decide
 
@@ -22,7 +22,7 @@ The user is not a Rust expert. When you put a decision to them, give the context
 
 ## Architecture
 
-Before adding OS- or Runtime-specific code, read `docs/adr/0002-seams.md` for the list and `docs/adr/0003-workspace-crates.md` for which crate it goes in. **Seam** is defined in `GLOSSARY.md`.
+Before adding OS- or Runtime-specific code, read `docs/adr/0002-platform-interfaces.md` for the list and `docs/adr/0003-workspace-crates.md` for which crate it goes in. **Platform interface** is defined in `GLOSSARY.md`.
 
 ## Checks
 
