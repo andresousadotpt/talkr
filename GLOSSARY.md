@@ -67,4 +67,5 @@ _Avoid_: Log, archive
 **Seam**:
 "A place where you can alter behavior in your program without editing in that place." Michael Feathers, _Working Effectively with Legacy Code_ (2004); see also Martin Fowler, [Legacy Seam](https://martinfowler.com/bliki/LegacySeam.html).
 In talkr: a trait at a planned place where talkr swaps one implementation for another, one per OS or per **Runtime** (e.g. `Transcriber`, `TextInserter`). The full list is in `docs/adr/0002-seams.md`, and the crate each one lives in is in `docs/adr/0003-workspace-crate-per-seam.md`.
+Put simply: the core calls a trait (an interface, in other languages) and doesn't know which implementation it gets. Startup code picks one (macOS, Windows, a test fake), so behavior changes without editing the core. A `match` on a value inside the core is not a seam. Examples of both are in `docs/examples/seam.rs`.
 _Avoid_: Variation point, extension point, port, plugin
