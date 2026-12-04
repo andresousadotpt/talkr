@@ -13,3 +13,7 @@ Uses the five default triage labels (`needs-triage`, `needs-info`, `ready-for-ag
 ### Domain docs
 
 Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+
+## Architecture
+
+Before adding OS- or Runtime-specific code, read `docs/adr/0002-seams.md` for the list and `docs/adr/0003-workspace-crate-per-seam.md` for which crate it goes in. **Seam** is defined in `GLOSSARY.md`.
