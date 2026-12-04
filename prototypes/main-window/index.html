@@ -1,0 +1,492 @@
+<!doctype html>
+<!--
+  PROTOTYPE (throwaway). Not production code. Do not merge into main.
+
+  Question: what do talkr's main window and menu-bar (tray) menu contain, and how are
+  they organised? One sidebar window, or a main window plus a separate Settings window?
+  Ticket: https://github.com/andresousadotpt/talkr/issues/14
+
+  Three structurally different variants, switchable with ?variant=A|B|C, the bottom bar,
+  or the ← → keys. Each variant shows a fake macOS desktop: menu bar with talkr's icon
+  (click it for the tray menu) plus the window(s).
+
+  Assumption: talkr has no frontend code yet, so this is one plain HTML file (like the
+  Overlay prototype) imitating the decided stack (React + Puppertino 2 + `sidebar` vibrancy).
+  History and Dictionary contents are placeholders: their own tickets decide them.
+  Everything is in memory; nothing is saved.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PROTOTYPE · talkr main window + tray menu</title>
+<style>
+  :root {
+    --accent: #0a84ff; --bg: #ececec; --win: #ffffff; --side: rgba(232,232,237,.82);
+    --text: #1d1d1f; --muted: #6e6e73; --line: #d9d9de; --danger: #ff3b30; --ok: #34c759;
+    font: 13px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+    color: var(--text);
+  }
+  body.dark { --bg:#1e1e1e; --win:#2a2a2c; --side:rgba(44,44,48,.85); --text:#f5f5f7; --muted:#98989d; --line:#3a3a3e; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: linear-gradient(135deg,#6b8cce,#b06ab3 60%,#e8a87c); min-height: 100vh; overflow: hidden; }
+
+  /* fake macOS menu bar */
+  .menubar { height: 26px; background: rgba(246,246,246,.75); backdrop-filter: blur(20px); display:flex; align-items:center; padding:0 12px; gap:18px; font-weight:500; position:relative; z-index:50; color:#1d1d1f;}
+  .menubar .right { margin-left:auto; display:flex; gap:14px; align-items:center; }
+  .trayicon { cursor:pointer; padding:1px 6px; border-radius:4px; display:flex; align-items:center; gap:4px; }
+  .trayicon.open { background: rgba(0,0,0,.15); }
+  .trayicon svg { width:16px; height:16px; }
+  .trayicon.paused svg { opacity:.45; }
+
+  /* native-looking menu */
+  .menu { position:absolute; top:28px; background: rgba(246,246,246,.92); backdrop-filter: blur(30px); border-radius:8px; box-shadow:0 10px 30px rgba(0,0,0,.25), 0 0 0 .5px rgba(0,0,0,.2); padding:5px; min-width:270px; z-index:60; color:#1d1d1f; }
+  .menu .item { padding:3px 10px; border-radius:4px; display:flex; justify-content:space-between; gap:20px; cursor:default; white-space:nowrap; }
+  .menu .item:hover:not(.disabled):not(.header) { background: var(--accent); color:#fff; }
+  .menu .item.disabled, .menu .item.header { color:#8e8e93; }
+  .menu .item.header { font-size:11px; font-weight:600; padding-top:4px; }
+  .menu .item .key { color:inherit; opacity:.6; }
+  .menu .sep { height:1px; background:#d0d0d5; margin:5px 8px; }
+  .menu .item.status { font-weight:500; }
+  .menu .item.warn { color:#b25000; white-space:normal; max-width:300px; }
+  .menu .check::before { content:"✓ "; } .menu .nocheck::before { content:"\00a0\00a0\00a0"; }
+  .menu .sub { position:relative; }
+  .menu .sub > .submenu { display:none; position:absolute; left:100%; top:-5px; }
+  .menu .sub:hover > .submenu { display:block; }
+
+  /* windows */
+  .desk { position:relative; height: calc(100vh - 26px - 60px); }
+  .win { position:absolute; background: var(--win); border-radius:12px; box-shadow:0 22px 70px rgba(0,0,0,.35), 0 0 0 .5px rgba(0,0,0,.3); overflow:hidden; display:flex; flex-direction:column; }
+  .win.inactive { filter: saturate(.85); }
+  .win.inactive .lights span { background:#d0d0d0 !important; }
+  .titlebar { height:38px; display:flex; align-items:center; padding:0 14px; gap:10px; flex-shrink:0; position:relative; }
+  .titlebar .title { position:absolute; left:0; right:0; text-align:center; font-weight:600; pointer-events:none; }
+  .lights { display:flex; gap:8px; z-index:2; } .lights span { width:12px; height:12px; border-radius:50%; display:block; }
+  .lights span:nth-child(1){background:#ff5f57} .lights span:nth-child(2){background:#febc2e} .lights span:nth-child(3){background:#28c840}
+
+  .split { display:flex; flex:1; min-height:0; }
+  .sidebar { width:200px; background: var(--side); backdrop-filter: blur(30px); padding: 44px 10px 10px; flex-shrink:0; margin-top:-38px; overflow:auto; }
+  .sidebar .group { font-size:11px; font-weight:600; color: var(--muted); padding: 10px 8px 4px; }
+  .sidebar .nav { padding:5px 8px; border-radius:6px; display:flex; gap:8px; align-items:center; cursor:pointer; }
+  .sidebar .nav.on { background: rgba(0,0,0,.09); }
+  body.dark .sidebar .nav.on { background: rgba(255,255,255,.12); }
+  .sidebar .nav .ic { width:18px; text-align:center; color: var(--accent); }
+  .sidebar .nav .badge { margin-left:auto; font-size:11px; color: var(--muted); }
+  .content { flex:1; overflow:auto; padding: 0 22px 22px; }
+  .content h1 { font-size:20px; margin: 4px 0 14px; }
+  .content h2 { font-size:13px; margin: 18px 0 6px; color: var(--muted); font-weight:600; }
+
+  /* Puppertino-ish grouped form */
+  .group-box { background: rgba(0,0,0,.035); border:1px solid var(--line); border-radius:10px; }
+  body.dark .group-box { background: rgba(255,255,255,.04); }
+  .row { display:flex; align-items:center; gap:12px; padding:9px 12px; border-bottom:1px solid var(--line); min-height:40px; }
+  .row:last-child { border-bottom:0; }
+  .row .label { flex:1; } .row .label small { display:block; color: var(--muted); font-size:11px; }
+  .switch { width:32px; height:19px; border-radius:10px; background:#c7c7cc; position:relative; cursor:pointer; flex-shrink:0; transition: background .15s; }
+  .switch::after { content:""; position:absolute; top:2px; left:2px; width:15px; height:15px; border-radius:50%; background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.3); transition:left .15s; }
+  .switch.on { background: var(--accent); } .switch.on::after { left:15px; }
+  button, .btn { font: inherit; border:1px solid var(--line); background: var(--win); color: var(--text); border-radius:6px; padding:3px 10px; cursor:pointer; box-shadow: 0 .5px 1px rgba(0,0,0,.15); }
+  button.primary { background: var(--accent); color:#fff; border-color: transparent; }
+  button.danger { color: var(--danger); }
+  button.link { border:0; box-shadow:none; background:none; color: var(--accent); padding:0; }
+  select, input[type=text], input[type=search] { font: inherit; border:1px solid var(--line); border-radius:6px; padding:3px 8px; background: var(--win); color: var(--text); }
+  .recorder { min-width:120px; text-align:center; border:1px solid var(--line); border-radius:6px; padding:3px 10px; cursor:pointer; background: var(--win); }
+  .recorder.rec { border-color: var(--accent); box-shadow:0 0 0 3px rgba(10,132,255,.3); color: var(--muted); }
+  .note { font-size:11px; color: var(--muted); padding: 4px 12px 0; }
+  .err { color: var(--danger); font-size:11px; }
+  .pill { font-size:10px; font-weight:600; padding:1px 6px; border-radius:8px; background: rgba(0,0,0,.07); color: var(--muted); }
+  body.dark .pill { background: rgba(255,255,255,.1); }
+  .pill.rec { background: rgba(10,132,255,.15); color: var(--accent); }
+  .pill.active { background: rgba(52,199,89,.18); color:#1f8a3a; }
+  .perm-ok { color: var(--ok); } .perm-bad { color: var(--danger); }
+  .model { display:flex; gap:12px; padding:10px 12px; border-bottom:1px solid var(--line); align-items:flex-start; }
+  .model:last-child { border-bottom:0; }
+  .model .meta { flex:1; } .model .name { font-weight:600; display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+  .model .sub { color: var(--muted); font-size:11px; }
+  .progress { height:5px; background: rgba(0,0,0,.1); border-radius:3px; overflow:hidden; margin-top:6px; width:200px; }
+  .progress > div { height:100%; background: var(--accent); }
+  .hist { padding:9px 12px; border-bottom:1px solid var(--line); display:flex; gap:10px; }
+  .hist:last-child { border-bottom:0; } .hist .t { flex:1; } .hist .when { color: var(--muted); font-size:11px; white-space:nowrap; }
+  .hist .acts { display:flex; gap:6px; opacity:.0; } .hist:hover .acts { opacity:1; }
+  table.dict { width:100%; border-collapse:collapse; }
+  table.dict td, table.dict th { text-align:left; padding:6px 12px; border-bottom:1px solid var(--line); }
+  table.dict th { font-size:11px; color: var(--muted); font-weight:600; }
+  .banner { background: rgba(255,149,0,.15); border:1px solid rgba(255,149,0,.4); border-radius:8px; padding:8px 12px; margin-bottom:12px; display:flex; gap:10px; align-items:center; }
+  .hero { text-align:center; padding: 18px 0 8px; }
+  .hero .big { font-size:28px; font-weight:700; }
+  .kbd { font-family: ui-monospace, Menlo, monospace; border:1px solid var(--line); border-bottom-width:2px; border-radius:5px; padding:0 6px; }
+
+  /* toolbar tabs (variant C settings) */
+  .tabs { display:flex; justify-content:center; gap:4px; padding: 0 10px 8px; border-bottom:1px solid var(--line); flex-shrink:0; }
+  .tab { display:flex; flex-direction:column; align-items:center; gap:2px; padding:4px 10px; border-radius:6px; cursor:pointer; font-size:11px; color: var(--muted); }
+  .tab .ic { font-size:18px; } .tab.on { background: rgba(0,0,0,.07); color: var(--accent); }
+  body.dark .tab.on { background: rgba(255,255,255,.1); }
+
+  /* modal sheet */
+  .sheet-bg { position:absolute; inset:38px 0 0 0; background: rgba(0,0,0,.15); display:flex; justify-content:center; z-index:5; }
+  .sheet { background: var(--win); width: 400px; border-radius: 0 0 12px 12px; box-shadow:0 10px 30px rgba(0,0,0,.3); padding: 16px 18px; align-self:flex-start; }
+  .sheet h3 { margin:0 0 8px; font-size:14px; } .sheet .actions { display:flex; justify-content:flex-end; gap:8px; margin-top:14px; }
+  .sheet dl { display:grid; grid-template-columns: 80px 1fr; gap:4px 10px; margin: 8px 0; font-size:12px; } .sheet dt { color: var(--muted); }
+
+  /* prototype chrome: NOT part of the design */
+  .proto-bar { position:fixed; bottom:14px; left:50%; transform:translateX(-50%); background:#111; color:#fff; border-radius:999px; padding:6px 8px; display:flex; align-items:center; gap:8px; z-index:1000; box-shadow:0 6px 20px rgba(0,0,0,.5); font: 12px/1 ui-monospace, Menlo, monospace; }
+  .proto-bar button { background:#333; color:#fff; border:0; border-radius:999px; padding:6px 10px; box-shadow:none; font: inherit; }
+  .proto-bar .lbl { min-width: 320px; text-align:center; }
+  .proto-bar label { display:flex; gap:4px; align-items:center; padding: 0 6px; border-left:1px solid #444; }
+  .proto-state { position:fixed; right:10px; bottom:64px; width:260px; max-height:40vh; overflow:auto; background:rgba(0,0,0,.82); color:#9f9; font: 10px/1.35 ui-monospace, Menlo, monospace; padding:8px; border-radius:8px; z-index:1000; white-space:pre; }
+  .proto-state.hide { display:none; }
+  .proto-hint { position:fixed; left:10px; bottom:64px; width:300px; background:rgba(0,0,0,.82); color:#fff; font-size:11px; padding:8px 10px; border-radius:8px; z-index:1000; }
+  .proto-hint b { color:#ffd60a; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<script>
+// ---------------------------------------------------------------------------
+// In-memory state (shared by all variants so switching keeps what you did)
+// ---------------------------------------------------------------------------
+const S = {
+  variant: new URLSearchParams(location.search).get('variant') || 'A',
+  trayOpen: false,
+  secureInput: false,          // Hotkey paused (Secure Event Input is on)
+  accessibility: true,         // Accessibility grant (Hotkey + paste depend on it)
+  microphonePerm: true,
+  hotkey: 'Right ⌘',
+  recording: false, hotkeyError: '',
+  mic: 'System default (MacBook Pro Microphone)',
+  pauseMedia: true,
+  keepHistory: true,
+  startAtLogin: true,
+  page: 'models',              // current page in the main window
+  settingsOpen: false,         // variant B: separate Settings window open?
+  settingsTab: 'general',
+  focused: 'main',             // which window is in front (variant B)
+  sheet: null,                 // 'url' | 'file' | 'delete:<id>' | null
+  urlInput: 'https://huggingface.co/someone/whisper-small-pt-gguf/resolve/main/model-q8_0.gguf',
+  activeModel: 'ultra',
+  models: [
+    { id:'ultra',   name:'Parakeet Ultra', langs:'English + Portuguese + 23 more, auto-detected', size:'≈0.9 GB', license:'CC-BY-4.0', source:'NVIDIA · huggingface.co', state:'ready', recommended:true, catalog:true },
+    { id:'v3',      name:'Parakeet v3', langs:'25 European languages incl. Portuguese', size:'0.74 GB', license:'CC-BY-4.0', source:'NVIDIA · huggingface.co', state:'none', catalog:true },
+    { id:'turbo',   name:'Whisper large-v3-turbo', langs:'Multilingual (99 languages), one per Dictation', size:'≈0.9 GB', license:'MIT', source:'OpenAI · huggingface.co', state:'none', catalog:true },
+    { id:'unified', name:'Parakeet Unified EN', langs:'English only', size:'≈0.6 GB', license:'CC-BY-4.0', source:'NVIDIA · huggingface.co', state:'none', catalog:true },
+  ],
+  history: [
+    { t:'Can we move the sync to Thursday afternoon? I have a dentist appointment in the morning.', when:'2 min ago', app:'Slack' },
+    { t:'Fix the off-by-one in the pagination cursor and add a regression test.', when:'14 min ago', app:'Terminal' },
+    { t:'Olá, obrigado pela mensagem. Vejo isso amanhã de manhã.', when:'1 h ago', app:'WhatsApp' },
+    { t:'Remind me to renew the domain before the end of the month.', when:'Yesterday', app:'Notes' },
+  ],
+  historyQuery: '',
+  dictionary: [
+    { from:'talker', to:'talkr' }, { from:'tauri', to:'Tauri' }, { from:'andre', to:'André' },
+  ],
+};
+const DENY = ['⌘Space','⌃Space','⌘Tab','Esc','⌘Q','⌘W'];
+let dlTimers = {};
+
+function set(patch) { Object.assign(S, patch); render(); }
+const model = id => S.models.find(m => m.id === id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+// ---------------------------------------------------------------------------
+// Actions (fake)
+// ---------------------------------------------------------------------------
+function download(id) {
+  const m = model(id); m.state = 'downloading'; m.pct = 0; render();
+  dlTimers[id] = setInterval(() => {
+    m.pct += 7 + Math.random()*9;
+    if (m.pct >= 100) { clearInterval(dlTimers[id]); m.state = 'verifying'; render();
+      setTimeout(() => { m.state = 'ready'; if (!S.models.some(x => x.id === S.activeModel && x.state==='ready')) S.activeModel = id; render(); }, 700);
+      return; }
+    render();
+  }, 250);
+}
+function cancelDownload(id) { clearInterval(dlTimers[id]); const m = model(id); m.state='none'; m.pct=0; render(); }
+function makeActive(id) { set({ activeModel: id }); }
+function deleteModel(id) {
+  const m = model(id);
+  if (m.catalog) m.state = 'none'; else S.models = S.models.filter(x => x.id !== id);
+  if (S.activeModel === id) { const other = S.models.find(x => x.state==='ready'); S.activeModel = other ? other.id : null; }
+  set({ sheet: null });
+}
+function addFromUrl() {
+  const id = 'custom' + Date.now();
+  S.models.push({ id, name:'whisper-small-pt-gguf', langs:'Unknown (not from the Catalog)', size:'0.49 GB', license:'Unknown — check the source', source:'huggingface.co/someone', state:'none', catalog:false });
+  S.sheet = null; download(id);
+}
+function importFile() {
+  const id = 'file' + Date.now();
+  S.models.push({ id, name:'my-finetune-q8_0.gguf', langs:'Unknown (imported file)', size:'0.62 GB', license:'Unknown', source:'Imported from ~/Downloads', state:'verifying', catalog:false });
+  S.sheet = null; render(); setTimeout(() => { model(id).state='ready'; render(); }, 800);
+}
+function startRecord() { set({ recording: true, hotkeyError: '' }); }
+document.addEventListener('keydown', e => {
+  if (!S.recording) return;
+  e.preventDefault();
+  if (['Meta','Alt','Control','Shift'].includes(e.key)) {
+    const side = e.location === 2 ? 'Right ' : 'Left ';
+    const sym = {Meta:'⌘',Alt:'⌥',Control:'⌃',Shift:'⇧'}[e.key];
+    S._pendingMod = side + sym; return;
+  }
+  let combo = (e.metaKey?'⌘':'') + (e.ctrlKey?'⌃':'') + (e.altKey?'⌥':'') + (e.shiftKey?'⇧':'') + (e.key === ' ' ? 'Space' : e.key === 'Escape' ? 'Esc' : e.key.length===1 ? e.key.toUpperCase() : e.key);
+  S._pendingMod = null;
+  if (DENY.includes(combo)) { set({ recording:false, hotkeyError: combo === 'Esc' ? 'Esc always cancels a Dictation, so it can\'t be the Hotkey.' : combo + ' is a macOS shortcut. Choose another.' }); return; }
+  set({ recording:false, hotkey: combo });
+}, true);
+document.addEventListener('keyup', e => {
+  if (S.recording && S._pendingMod) { const k = S._pendingMod; S._pendingMod = null; set({ recording:false, hotkey: k }); }
+}, true);
+
+// ---------------------------------------------------------------------------
+// Shared building blocks (variants still own their layout)
+// ---------------------------------------------------------------------------
+const sw = (key) => `<div class="switch ${S[key]?'on':''}" onclick="set({${key}: !S.${key}})"></div>`;
+const lights = () => `<div class="lights"><span></span><span></span><span></span></div>`;
+const trayIcon = () => `<svg viewBox="0 0 16 16"><rect x="1" y="6" width="2" height="4" rx="1" fill="currentColor"/><rect x="4.5" y="3" width="2" height="10" rx="1" fill="currentColor"/><rect x="8" y="5" width="2" height="6" rx="1" fill="currentColor"/><rect x="11.5" y="2" width="2" height="12" rx="1" fill="currentColor"/>${S.secureInput||!S.accessibility?'<line x1="1" y1="15" x2="15" y2="1" stroke="currentColor" stroke-width="1.6"/>':''}</svg>`;
+
+function statusLine() {
+  if (!S.accessibility) return `<div class="item warn">⚠︎ Hotkey off: talkr needs Accessibility</div><div class="item" onclick="openPage('settings','general')"><span class="nocheck">Grant Accessibility…</span></div>`;
+  if (S.secureInput) return `<div class="item warn">Hotkey paused: Secure Input is on in <i>1Password</i></div>`;
+  const am = model(S.activeModel);
+  if (!am || am.state !== 'ready') return `<div class="item warn">No Model yet</div><div class="item" onclick="openPage('models')"><span class="nocheck">Download a Model…</span></div>`;
+  return `<div class="item status disabled">Ready · press ${esc(S.hotkey)} to dictate</div>`;
+}
+
+function hotkeyRow() {
+  return `<div class="row"><div class="label">Hotkey<small>Tap to start and tap again to finish (Toggle mode), or hold while you speak (Hold mode). Esc cancels.</small></div>
+    <div class="recorder ${S.recording?'rec':''}" onclick="startRecord()">${S.recording ? 'Press a key…' : esc(S.hotkey)}</div>
+    <button class="link" onclick="set({hotkey:'Right ⌘', hotkeyError:''})">Reset</button></div>
+    ${S.hotkeyError ? `<div class="note err">${esc(S.hotkeyError)}</div>` : ''}
+    ${/Fn|🌐/.test(S.hotkey) ? `<div class="note">Fn/🌐 works only on Apple keyboards. Set System Settings → Keyboard → "Press 🌐 key to" → Do Nothing.</div>`:''}`;
+}
+function permsBlock() {
+  return `<div class="group-box">
+    <div class="row"><div class="label">Accessibility<small>Needed for the Hotkey and for pasting.</small></div>
+      ${S.accessibility ? '<span class="perm-ok">● Granted</span>' : '<span class="perm-bad">● Not granted</span> <button onclick="set({accessibility:true})">Open System Settings…</button>'}</div>
+    <div class="row"><div class="label">Microphone</div>
+      ${S.microphonePerm ? '<span class="perm-ok">● Granted</span>' : '<span class="perm-bad">● Not granted</span> <button onclick="set({microphonePerm:true})">Open System Settings…</button>'}</div>
+  </div>`;
+}
+function generalBlocks() {
+  return `
+  ${!S.accessibility ? `<div class="banner">⚠︎ <div style="flex:1">The Hotkey is off until talkr has Accessibility access.</div><button onclick="set({accessibility:true})">Open System Settings…</button></div>`:''}
+  <h2>Dictation</h2>
+  <div class="group-box">${hotkeyRow()}
+    <div class="row"><div class="label">Microphone</div><select onchange="set({mic:this.value})">${['System default (MacBook Pro Microphone)','MacBook Pro Microphone','AirPods Pro','Shure MV7'].map(o=>`<option ${o===S.mic?'selected':''}>${o}</option>`).join('')}</select></div>
+    <div class="row"><div class="label">Pause media while dictating<small>Best effort. Resumes only what talkr paused.</small></div>${sw('pauseMedia')}</div>
+  </div>
+  <h2>App</h2>
+  <div class="group-box">
+    <div class="row"><div class="label">Open at login</div>${sw('startAtLogin')}</div>
+    <div class="row"><div class="label">Keep History<small>Text only. Audio is never stored.</small></div>${sw('keepHistory')}</div>
+  </div>
+  <h2>Permissions</h2>${permsBlock()}`;
+}
+function modelsBlock(compact) {
+  const rows = S.models.map(m => {
+    const active = S.activeModel === m.id && m.state === 'ready';
+    let right = '';
+    if (m.state === 'none') right = `<button class="${m.recommended?'primary':''}" onclick="download('${m.id}')">Download</button>`;
+    else if (m.state === 'downloading') right = `<button onclick="cancelDownload('${m.id}')">Cancel</button>`;
+    else if (m.state === 'verifying') right = `<span class="sub">Verifying…</span>`;
+    else right = `${active ? '' : `<button onclick="makeActive('${m.id}')">Use</button>`} <button class="danger" onclick="set({sheet:'delete:${m.id}'})">Delete</button>`;
+    return `<div class="model"><div class="meta">
+      <div class="name">${esc(m.name)} ${m.recommended?'<span class="pill rec">Recommended</span>':''} ${active?'<span class="pill active">Active Model</span>':''} ${!m.catalog?'<span class="pill">Not from the Catalog</span>':''}</div>
+      <div class="sub">${esc(m.langs)} · ${m.size}</div>
+      ${compact ? '' : `<div class="sub">License: ${esc(m.license)} · Source: ${esc(m.source)}</div>`}
+      ${m.state==='downloading' ? `<div class="progress"><div style="width:${Math.min(100,m.pct|0)}%"></div></div><div class="sub">${Math.min(100,m.pct|0)}%</div>` : ''}
+    </div><div>${right}</div></div>`;
+  }).join('');
+  const used = S.models.filter(m=>m.state==='ready').length;
+  return `<div class="group-box">${rows}</div>
+    <div style="display:flex;gap:8px;margin-top:10px;align-items:center">
+      <button onclick="set({sheet:'url'})">Add from URL…</button><button onclick="set({sheet:'file'})">Import file…</button>
+      <span class="sub" style="margin-left:auto;color:var(--muted);font-size:11px">${used} downloaded · stored in ~/.talkr/models</span></div>
+    <p class="sub" style="color:var(--muted);font-size:11px">Downloading a Model is the only time talkr uses the network. Parakeet Models are © NVIDIA, CC-BY-4.0.</p>`;
+}
+function historyBlock(limit) {
+  if (!S.keepHistory) return `<div class="group-box"><div class="row"><div class="label">History is off.<small>New Dictations aren't saved. Turn it on in Settings.</small></div></div></div>`;
+  const q = S.historyQuery.toLowerCase();
+  const items = S.history.filter(h => h.t.toLowerCase().includes(q)).slice(0, limit || 99);
+  return `${limit ? '' : `<div style="display:flex;gap:8px;margin-bottom:10px"><input type="search" placeholder="Search" style="flex:1" value="${esc(S.historyQuery)}" oninput="S.historyQuery=this.value;render();this.focus();this.setSelectionRange(this.value.length,this.value.length)"><button class="danger" onclick="set({history:[]})">Clear All…</button></div>`}
+    <div class="group-box">${items.map((h,i) => `<div class="hist"><div class="t">${esc(h.t)}</div><div class="when">${h.when}<br>${h.app}</div><div class="acts"><button>Copy</button><button class="danger" onclick="S.history.splice(${i},1);render()">✕</button></div></div>`).join('') || '<div class="row"><div class="label">No Dictations yet.</div></div>'}</div>
+    <p class="note">Placeholder: fields, retention and search are decided in “What does History store and for how long?”</p>`;
+}
+function dictBlock() {
+  return `<div class="group-box"><table class="dict"><tr><th>When the Model writes</th><th>talkr types</th><th></th></tr>
+    ${S.dictionary.map((d,i)=>`<tr><td>${esc(d.from)}</td><td>${esc(d.to)}</td><td style="text-align:right"><button class="danger" onclick="S.dictionary.splice(${i},1);render()">✕</button></td></tr>`).join('')}
+    <tr><td colspan="3"><button onclick="S.dictionary.push({from:'new word',to:'New Word'});render()">＋ Add</button></td></tr></table></div>
+    <p class="note">Placeholder: what an entry does is decided in “What does a Dictionary entry do?”</p>`;
+}
+function privacyBlock() {
+  return `<div class="group-box">
+    <div class="row"><div class="label">Speech never leaves this Mac<small>Audio is transcribed on-device and never stored.</small></div><span class="perm-ok">●</span></div>
+    <div class="row"><div class="label">Network<small>Only Model downloads you start. No analytics, telemetry or update checks.</small></div><span class="perm-ok">●</span></div>
+    <div class="row"><div class="label">How to verify<small>PRIVACY.md lists every claim and the command that checks it.</small></div><button>Open PRIVACY.md</button></div>
+  </div><p class="note">No settings here on purpose: there is nothing to turn on or off.</p>`;
+}
+function aboutBlock() {
+  return `<div class="hero"><div class="big">talkr</div><div style="color:var(--muted)">Version 0.1.0 (built from source)</div></div>
+    <h2>Credits</h2><div class="group-box">
+      <div class="row"><div class="label">Puppertino 2<small>UI styles · MIT</small></div></div>
+      <div class="row"><div class="label">transcribe.cpp / transcribe-cpp<small>Inference · MIT</small></div></div>
+      <div class="row"><div class="label">Parakeet Models<small>© NVIDIA · CC-BY-4.0</small></div></div>
+      <div class="row"><div class="label">Tauri, tauri-nspanel, mediaremote-adapter, …<small>Full list in the README</small></div></div>
+    </div>`;
+}
+function sheet() {
+  if (!S.sheet) return '';
+  if (S.sheet === 'url') return `<div class="sheet-bg"><div class="sheet"><h3>Add a Model from a URL</h3>
+    <input type="text" style="width:100%" value="${esc(S.urlInput)}" oninput="S.urlInput=this.value">
+    <dl><dt>Host</dt><dd>huggingface.co</dd><dt>File</dt><dd>model-q8_0.gguf</dd><dt>Size</dt><dd>0.49 GB</dd><dt>Check</dt><dd>SHA-256 from Hugging Face, verified after download</dd></dl>
+    <p class="sub" style="font-size:11px;color:var(--muted)">HTTPS only. This Model isn't from the Catalog: talkr can't vouch for its quality or license.</p>
+    <div class="actions"><button onclick="set({sheet:null})">Cancel</button><button class="primary" onclick="addFromUrl()">Download</button></div></div></div>`;
+  if (S.sheet === 'file') return `<div class="sheet-bg"><div class="sheet"><h3>Import a Model file</h3>
+    <p>(Fake file picker) <b>~/Downloads/my-finetune-q8_0.gguf</b></p><p class="sub" style="font-size:11px;color:var(--muted)">talkr copies the file into ~/.talkr/models after checking it's a valid transcribe.cpp GGUF file.</p>
+    <div class="actions"><button onclick="set({sheet:null})">Cancel</button><button class="primary" onclick="importFile()">Import</button></div></div></div>`;
+  if (S.sheet.startsWith('delete:')) { const m = model(S.sheet.slice(7)); return `<div class="sheet-bg"><div class="sheet"><h3>Delete ${esc(m.name)}?</h3>
+    <p>This frees ${m.size}. ${m.catalog?'You can download it again from the Catalog.':'You\'ll need the URL or file to add it again.'}${S.activeModel===m.id?' <b>It\'s the Active Model</b>: Dictation stops working until you pick another.':''}</p>
+    <div class="actions"><button onclick="set({sheet:null})">Cancel</button><button class="primary" style="background:var(--danger)" onclick="deleteModel('${m.id}')">Delete</button></div></div></div>`; }
+}
+function openPage(page, tab) {
+  S.trayOpen = false;
+  if (S.variant === 'B' && (page === 'settings')) { S.settingsOpen = true; S.focused = 'settings'; if (tab) S.settingsTab = tab; }
+  else if (S.variant === 'C') { S.cWinOpen = true; S.page = page === 'settings' ? 'general' : page; }
+  else { S.page = page === 'settings' ? 'general' : page; S.focused = 'main'; }
+  render();
+}
+function menuBar(trayMenu) {
+  return `<div class="menubar"><b></b><b>talkr</b><span>File</span><span>Edit</span><span>Window</span><span>Help</span>
+    <div class="right"><div class="trayicon ${S.trayOpen?'open':''} ${S.secureInput||!S.accessibility?'paused':''}" onclick="event.stopPropagation();set({trayOpen:!S.trayOpen})">${trayIcon()}</div><span>🔋</span><span>Fri 4 Dec 10:42</span></div>
+    ${S.trayOpen ? `<div class="menu" style="right:150px" onclick="event.stopPropagation()">${trayMenu}</div>` : ''}</div>`;
+}
+
+// ---------------------------------------------------------------------------
+// VARIANT A: one window, sidebar holds everything (Settings is just a section)
+// Tray menu is minimal: status + open window + quit.
+// ---------------------------------------------------------------------------
+function VariantA() {
+  const nav = (id, ic, label, badge='') => `<div class="nav ${S.page===id?'on':''}" onclick="set({page:'${id}'})"><span class="ic">${ic}</span>${label}<span class="badge">${badge}</span></div>`;
+  const pages = { general:['General', generalBlocks()], models:['Models', modelsBlock()], dictionary:['Dictionary', dictBlock()], history:['History', historyBlock()], privacy:['Privacy', privacyBlock()], about:['About talkr', aboutBlock()] };
+  const [title, body] = pages[S.page] || pages.models;
+  const tray = `${statusLine()}<div class="sep"></div>
+    <div class="item" onclick="openPage('models')"><span class="nocheck">Open talkr…</span></div>
+    <div class="item" onclick="openPage('settings')"><span class="nocheck">Settings…</span><span class="key">⌘,</span></div>
+    <div class="sep"></div><div class="item"><span class="nocheck">Quit talkr</span><span class="key">⌘Q</span></div>`;
+  return `${menuBar(tray)}<div class="desk">
+    <div class="win" style="left:calc(50% - 400px);top:30px;width:800px;height:540px">
+      <div class="titlebar">${lights()}</div>
+      <div class="split"><div class="sidebar">
+        ${nav('history','🕘','History', S.keepHistory?S.history.length:'off')}
+        ${nav('dictionary','📖','Dictionary', S.dictionary.length)}
+        ${nav('models','⬇︎','Models', S.models.filter(m=>m.state==='ready').length)}
+        <div class="group">Settings</div>
+        ${nav('general','⚙︎','General')}
+        ${nav('privacy','🔒','Privacy')}
+        ${nav('about','ⓘ','About')}
+      </div><div class="content"><h1>${title}</h1>${body}</div></div>
+      ${sheet()}
+    </div></div>`;
+}
+
+// ---------------------------------------------------------------------------
+// VARIANT B: main window (your data: History, Dictionary) + separate Settings
+// window (⌘,) with toolbar tabs (General, Models, Privacy, About).
+// Tray menu is medium: status, Active Model switch, Open talkr, Settings.
+// ---------------------------------------------------------------------------
+function VariantB() {
+  if (!['history','dictionary'].includes(S.page)) S.page = 'history';
+  const nav = (id, ic, label, badge='') => `<div class="nav ${S.page===id?'on':''}" onclick="set({page:'${id}', focused:'main'})"><span class="ic">${ic}</span>${label}<span class="badge">${badge}</span></div>`;
+  const ready = S.models.filter(m=>m.state==='ready');
+  const tray = `${statusLine()}<div class="sep"></div>
+    <div class="item sub"><span class="nocheck">Active Model</span><span class="key">▸</span>
+      <div class="menu submenu">${ready.map(m=>`<div class="item" onclick="makeActive('${m.id}')"><span class="${S.activeModel===m.id?'check':'nocheck'}">${esc(m.name)}</span></div>`).join('')}<div class="sep"></div><div class="item" onclick="openPage('settings','models')"><span class="nocheck">Manage Models…</span></div></div></div>
+    <div class="sep"></div>
+    <div class="item" onclick="openPage('history')"><span class="nocheck">Open talkr…</span></div>
+    <div class="item" onclick="openPage('settings')"><span class="nocheck">Settings…</span><span class="key">⌘,</span></div>
+    <div class="sep"></div><div class="item"><span class="nocheck">Quit talkr</span><span class="key">⌘Q</span></div>`;
+  const tabs = [['general','⚙︎','General'],['models','⬇︎','Models'],['privacy','🔒','Privacy'],['about','ⓘ','About']];
+  const tabBody = { general: generalBlocks(), models: modelsBlock(), privacy: privacyBlock(), about: aboutBlock() }[S.settingsTab];
+  const settingsWin = S.settingsOpen ? `<div class="win ${S.focused==='settings'?'':'inactive'}" style="left:calc(50% - 60px);top:${S.focused==='settings'?60:60}px;width:560px;height:500px;z-index:${S.focused==='settings'?3:1}" onmousedown="if(S.focused!=='settings')set({focused:'settings'})">
+      <div class="titlebar"><div class="lights" onclick="event.stopPropagation();set({settingsOpen:false, focused:'main'})"><span title="close"></span><span></span><span></span></div><div class="title">${tabs.find(t=>t[0]===S.settingsTab)[2]}</div></div>
+      <div class="tabs">${tabs.map(([id,ic,l])=>`<div class="tab ${S.settingsTab===id?'on':''}" onclick="set({settingsTab:'${id}'})"><span class="ic">${ic}</span>${l}</div>`).join('')}</div>
+      <div class="content" style="padding-top:8px">${tabBody}</div>${S.focused==='settings'?sheet():''}</div>` : '';
+  return `${menuBar(tray)}<div class="desk">
+    <div class="win ${S.focused==='main'?'':'inactive'}" style="left:calc(50% - 470px);top:24px;width:640px;height:480px;z-index:${S.focused==='main'?3:1}" onmousedown="if(S.focused!=='main')set({focused:'main'})">
+      <div class="titlebar">${lights()}<div style="margin-left:auto;z-index:2"><button onclick="event.stopPropagation();openPage('settings')">⚙︎ Settings</button></div></div>
+      <div class="split"><div class="sidebar">
+        ${nav('history','🕘','History', S.keepHistory?S.history.length:'off')}
+        ${nav('dictionary','📖','Dictionary', S.dictionary.length)}
+        <div class="group">Active Model</div>
+        <div class="nav" onclick="openPage('settings','models')"><span class="ic">⬇︎</span>${esc(model(S.activeModel)?.name || 'None')}</div>
+      </div><div class="content"><h1>${S.page==='history'?'History':'Dictionary'}</h1>${S.page==='history'?historyBlock():dictBlock()}</div></div>
+      ${S.focused==='main'?sheet():''}
+    </div>${settingsWin}</div>`;
+}
+
+// ---------------------------------------------------------------------------
+// VARIANT C: tray-first. The menu-bar menu is the everyday surface (recent
+// History to copy, Active Model, pause-media switch). The window is a compact
+// preferences-style window with toolbar tabs, no sidebar, opened from the menu.
+// ---------------------------------------------------------------------------
+function VariantC() {
+  if (S.cWinOpen === undefined) S.cWinOpen = true;
+  const ready = S.models.filter(m=>m.state==='ready');
+  const recent = S.keepHistory ? S.history.slice(0,3) : [];
+  const tray = `${statusLine()}<div class="sep"></div>
+    ${S.keepHistory ? `<div class="item header">Recent Dictations · click to copy</div>${recent.map(h=>`<div class="item"><span class="nocheck">${esc(h.t.length>42?h.t.slice(0,42)+'…':h.t)}</span><span class="key">${h.when}</span></div>`).join('') || '<div class="item disabled"><span class="nocheck">None yet</span></div>'}
+    <div class="item" onclick="openPage('history')"><span class="nocheck">Show All History…</span></div><div class="sep"></div>` : ''}
+    <div class="item header">Active Model</div>
+    ${ready.map(m=>`<div class="item" onclick="makeActive('${m.id}')"><span class="${S.activeModel===m.id?'check':'nocheck'}">${esc(m.name)}</span></div>`).join('')}
+    <div class="item" onclick="openPage('models')"><span class="nocheck">Manage Models…</span></div>
+    <div class="sep"></div>
+    <div class="item" onclick="set({pauseMedia:!S.pauseMedia})"><span class="${S.pauseMedia?'check':'nocheck'}">Pause Media While Dictating</span></div>
+    <div class="item" onclick="openPage('dictionary')"><span class="nocheck">Dictionary…</span></div>
+    <div class="item" onclick="openPage('settings')"><span class="nocheck">Settings…</span><span class="key">⌘,</span></div>
+    <div class="sep"></div><div class="item"><span class="nocheck">Quit talkr</span><span class="key">⌘Q</span></div>`;
+  const tabs = [['general','⚙︎','General'],['models','⬇︎','Models'],['dictionary','📖','Dictionary'],['history','🕘','History'],['privacy','🔒','Privacy'],['about','ⓘ','About']];
+  if (!tabs.some(t=>t[0]===S.page)) S.page = 'general';
+  const body = { general: generalBlocks(), models: modelsBlock(true), dictionary: dictBlock(), history: historyBlock(), privacy: privacyBlock(), about: aboutBlock() }[S.page];
+  return `${menuBar(tray)}<div class="desk">
+    ${S.cWinOpen ? `<div class="win" style="left:calc(50% - 300px);top:30px;width:600px;height:540px">
+      <div class="titlebar"><div class="lights" onclick="set({cWinOpen:false})"><span></span><span></span><span></span></div><div class="title">${tabs.find(t=>t[0]===S.page)[2]}</div></div>
+      <div class="tabs">${tabs.map(([id,ic,l])=>`<div class="tab ${S.page===id?'on':''}" onclick="set({page:'${id}'})"><span class="ic">${ic}</span>${l}</div>`).join('')}</div>
+      <div class="content" style="padding-top:8px">${body}</div>${sheet()}</div>`
+    : `<div style="color:#fff;text-align:center;padding-top:200px;font-size:15px;text-shadow:0 1px 3px rgba(0,0,0,.4)">Window closed. talkr lives in the menu bar ↗︎ (click the waveform icon).</div>`}
+  </div>`;
+}
+
+// ---------------------------------------------------------------------------
+// Prototype chrome (switcher, toggles, state dump). Not part of the design.
+// ---------------------------------------------------------------------------
+const VARIANTS = { A:'One window, sidebar has everything', B:'Main window + separate Settings window', C:'Tray-first + compact tabbed window' };
+const HINTS = {
+  A: 'Everything lives in <b>one window</b>. Settings is just a sidebar group. The tray menu is tiny: status, open, quit.',
+  B: '<b>Your data</b> (History, Dictionary) in the main window; <b>configuration</b> (Hotkey, Models, Privacy) in a separate ⌘, Settings window. Tray adds an Active Model submenu.',
+  C: 'The <b>menu-bar menu</b> is the everyday surface: copy recent Dictations, switch Model, toggle media pausing. The window is a compact tabbed preferences window you rarely open.',
+};
+function cycle(d) { const k = Object.keys(VARIANTS); const i = (k.indexOf(S.variant)+d+k.length)%k.length; S.variant = k[i]; S.trayOpen=false; S.sheet=null; history.replaceState(null,'','?variant='+S.variant); render(); }
+document.addEventListener('keydown', e => {
+  if (S.recording || e.target.matches('input,textarea,select,[contenteditable]')) return;
+  if (e.key==='ArrowLeft') cycle(-1); if (e.key==='ArrowRight') cycle(1);
+});
+document.addEventListener('click', () => { if (S.trayOpen) set({trayOpen:false}); });
+function protoChrome() {
+  const dump = { variant:S.variant, page:S.page, settingsOpen:S.settingsOpen, settingsTab:S.settingsTab, hotkey:S.hotkey, secureInput:S.secureInput, accessibility:S.accessibility,
+    activeModel:S.activeModel, models:S.models.map(m=>`${m.id}:${m.state}${m.state==='downloading'?' '+(m.pct|0)+'%':''}`), pauseMedia:S.pauseMedia, keepHistory:S.keepHistory, startAtLogin:S.startAtLogin, mic:S.mic, sheet:S.sheet };
+  return `<div class="proto-hint">PROTOTYPE · ${HINTS[S.variant]}</div>
+  <div class="proto-state ${S.hideState?'hide':''}">${esc(JSON.stringify(dump,null,1))}</div>
+  <div class="proto-bar" onclick="event.stopPropagation()"><button onclick="cycle(-1)">◀</button><span class="lbl">${S.variant} (${VARIANTS[S.variant]})</span><button onclick="cycle(1)">▶</button>
+    <label><input type="checkbox" ${S.secureInput?'checked':''} onchange="set({secureInput:this.checked})">Secure Input</label>
+    <label><input type="checkbox" ${!S.accessibility?'checked':''} onchange="set({accessibility:!this.checked})">No Accessibility</label>
+    <label><input type="checkbox" ${document.body.classList.contains('dark')?'checked':''} onchange="document.body.classList.toggle('dark',this.checked)">Dark</label>
+    <label><input type="checkbox" ${S.hideState?'':'checked'} onchange="set({hideState:!this.checked})">State</label></div>`;
+}
+function render() {
+  const v = { A: VariantA, B: VariantB, C: VariantC }[S.variant] || VariantA;
+  document.getElementById('app').innerHTML = v() + protoChrome();
+}
+render();
+</script>
+</body>
+</html>
